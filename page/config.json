@@ -1,0 +1,23 @@
+{
+  "repo": "wenrixai/wenrix",
+  "me": "",
+  "jiraSite": "wenrix.atlassian.net",
+  "refreshMinutes": 5,
+  "bots": [
+    "coderabbitai",
+    "baz-reviewer",
+    "baz-app",
+    "github-actions",
+    "spacelift-wenrix",
+    "cursor",
+    "copilot",
+    "dependabot",
+    "claude"
+  ],
+  "connectors": {
+    "github": "GitHub",
+    "jira": "atlassian",
+    "tasks": "Claude Code Remote",
+    "slack": "Slack"
+  }
+}

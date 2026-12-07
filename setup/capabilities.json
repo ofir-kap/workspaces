@@ -1,0 +1,12 @@
+{
+  "db": {},
+  "user": {},
+  "mcp": {
+    "servers": [
+      { "server": "GitHub", "tools": ["get_me", "search_pull_requests", "list_pull_requests", "pull_request_read", "pull_request_review_write", "add_comment_to_pending_review", "add_reply_to_pull_request_comment", "add_issue_comment"] },
+      { "server": "atlassian", "tools": ["getJiraIssue"] },
+      { "server": "Claude Code Remote", "tools": ["fire_trigger"] },
+      { "server": "Slack", "tools": ["slack_send_message", "slack_search_users"] }
+    ]
+  }
+}
