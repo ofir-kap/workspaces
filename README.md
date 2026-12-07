@@ -9,6 +9,7 @@ source and a setup guide, never one person's data.
 | Folder | What it is |
 |---|---|
 | [`review-desk/`](review-desk/) | A code reviewer's desk: the PRs waiting for you, a prepared review for each, and posting from the same page. |
+| [`deepflow/`](deepflow/) | A team manager's desk: notes per person, 1:1 prep from Slack, the current sprint on a timeline, and planning the next one. |
 
 ## Building one for yourself
 

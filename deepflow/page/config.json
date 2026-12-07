@@ -1,0 +1,72 @@
+{
+  "team": "",
+  "jiraSite": "wenrix.atlassian.net",
+  "connectors": {
+    "jira": "atlassian",
+    "calendar": "Google Calendar",
+    "slack": "Slack",
+    "drive": "Google Drive"
+  },
+  "refreshMinutes": {
+    "jira": 5,
+    "calendar": 60,
+    "daysOff": 120
+  },
+  "workDays": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "clock": {
+    "hoursPerDay": 8,
+    "yellowOver": 1.0,
+    "redOver": 1.5,
+    "notStartedStatuses": [
+      "Design",
+      "Pipeline",
+      "Backlog",
+      "To Do"
+    ],
+    "stopStatuses": [
+      "Deployed",
+      "Done"
+    ]
+  },
+  "statusOrder": [
+    "Blocked",
+    "Waiting for Review",
+    "In Progress",
+    "Pipeline",
+    "Design",
+    "Backlog",
+    "Deployed",
+    "Done"
+  ],
+  "people": [
+    {
+      "id": "me",
+      "name": "",
+      "short": "Me",
+      "role": "",
+      "cadence": "",
+      "email": "",
+      "jiraAccountId": "",
+      "slackId": "",
+      "self": true
+    }
+  ],
+  "sprint": {
+    "people": [
+      "me"
+    ],
+    "boardId": 0,
+    "daysOffCalendarId": "",
+    "workdayStartHour": 9,
+    "workdayHours": 9,
+    "extraDaysAfterEnd": 3,
+    "planningChannel": "",
+    "onCallCalendarId": ""
+  }
+}

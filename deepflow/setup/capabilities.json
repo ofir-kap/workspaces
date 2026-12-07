@@ -1,0 +1,12 @@
+{
+  "db": {},
+  "user": {},
+  "mcp": {
+    "servers": [
+      { "server": "atlassian", "tools": ["searchJiraIssuesUsingJql", "getJiraIssue", "editJiraIssue", "searchConfluenceUsingCql"] },
+      { "server": "Google Calendar", "tools": ["list_events"] },
+      { "server": "Slack", "tools": ["slack_read_channel", "slack_send_message"] },
+      { "server": "Google Drive", "tools": ["get_metadata"] }
+    ]
+  }
+}
