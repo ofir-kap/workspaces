@@ -1,8 +1,7 @@
-# DeepFlow
+# Manager Workspace
 
 A team manager's workspace: notes and to-dos per person, 1:1 prep from Slack, the current sprint on
-a timeline, and planning the next sprint. Named after the team it was built for; the name on the
-page comes from `config.json`.
+a timeline, and planning the next sprint. The team name shown on the page comes from `config.json`.
 
 Each manager runs their own copy. To build yours, follow [SETUP.md](SETUP.md).
 
@@ -37,7 +36,7 @@ every 5 minutes, the calendar every hour, and days off every 2 hours, using plai
 
 ## Layout
 
-Paths below are inside this folder, `deepflow/`.
+Paths below are inside this folder, `manager-workspace/`.
 
 ```
 page/      the page; index.html is the page body, the other files are published beside it

@@ -1,11 +1,11 @@
-# Setting up your own DeepFlow
+# Setting up your own Manager Workspace
 
 Do this in a Claude Code session with this repository attached. Most steps are Claude's; the ones
 marked **You** need a person.
 
-Ask Claude: *"Set up DeepFlow for my team, following deepflow/SETUP.md."*
+Ask Claude: *"Set up the Manager Workspace for my team, following manager-workspace/SETUP.md."*
 
-Every path in this guide is relative to the `deepflow/` folder of the repository.
+Every path in this guide is relative to the `manager-workspace/` folder of the repository.
 
 ## What Claude needs from you first
 
