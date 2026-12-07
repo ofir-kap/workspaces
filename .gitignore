@@ -1,6 +1,4 @@
-tests/site/
-tests/out/
 node_modules/
 __pycache__/
 *.pyc
-*.skill
+.DS_Store

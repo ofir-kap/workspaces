@@ -3,7 +3,9 @@
 Do this in a Claude Code cloud session with this repository attached. Most steps are Claude's; the
 ones marked **You** need a person.
 
-Ask Claude: *"Set up Review Desk for me, following SETUP.md."*
+Ask Claude: *"Set up Review Desk for me, following review-desk/SETUP.md."*
+
+Every path in this guide is relative to the `review-desk/` folder of the repository.
 
 ## What Claude needs from you first
 
