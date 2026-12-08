@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from finalize import SEVERITIES, VERDICTS, load, patch_lines, text_ok, verdict_line  # noqa: E402
+from finalize import SEVERITIES, VERDICTS, load, patch_lines, text_ok, verdict_line, verdict_problems  # noqa: E402
 
 ACTIONS = ("withdraw", "reword", "add")
 
@@ -93,12 +93,8 @@ def main() -> None:
         else:
             doc["recommendation"] = {"verdict": rec["verdict"], "reason": rec["reason"].strip()}
     if doc:
-        live = [f for f in doc["findings"] if f.get("status") != "withdrawn" and not f.get("duplicate_of")]
         verdict = (doc.get("recommendation") or {}).get("verdict")
-        if any(f["severity"] == "blocker" for f in live) and verdict != "request_changes":
-            errors.append("there is a blocker among the findings, so recommendation.verdict must be request_changes")
-        if verdict == "request_changes" and not any(f["severity"] in ("blocker", "should-fix") for f in live):
-            errors.append("recommendation is request_changes but no blocker or should-fix is left: send a new recommendation")
+        errors.extend(e + ": send a new recommendation" for e in verdict_problems(doc["findings"], verdict))
 
     if errors:
         print(json.dumps({"ok": False, "errors": errors}, indent=1))

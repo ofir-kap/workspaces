@@ -45,7 +45,7 @@
 | `brief.before`, `brief.after` | 5-320 characters |
 | `brief.flow` | empty, or 3-6 steps of 2-60 characters; `flow_changed` holds indexes into it |
 | `brief.risk.could_break` | at most 3 items of 5-240 characters |
-| `recommendation` | `verdict` is approve, ask or request_changes; `reason` 5-240 characters; a blocker forces request_changes; request_changes needs a blocker or should-fix |
+| `recommendation` | `verdict` is approve, ask or request_changes; `reason` 5-240 characters; a blocker forces request_changes; an open should-fix or question rules out approve; request_changes needs a blocker or should-fix. Findings with `duplicate_of` count too |
 | `findings` | at most 7; `id` unique; `severity` one of blocker, should-fix, question, nit |
 | `findings[].comment` | 1-600 characters (aim for under 300) |
 | `findings[].intent_check` | 5-400 characters |
@@ -79,6 +79,12 @@
   merge. Posted as a comment-only review.
 - `request_changes`: merging as is would cause a real problem.
 The reason is one plain sentence: what tips it.
+
+**The suggestion has to agree with the findings.** Every open finding counts, including one that
+someone else already raised: a duplicate is not posted again, but the problem is still in the PR.
+- With a `should-fix` or a `question` open, the suggestion is `ask`, never `approve`.
+- If you believe a finding should not hold the merge, it is a `nit`. Lower it; do not approve over it.
+- When the open point is a duplicate, say in the reason who raised it and that it is still open.
 
 **On a re-review, review what changed.** When `bundle.my_last_review` is set, the reviewer has
 already been through this PR. `since.patch` in the work directory (named in `bundle.since_patch`)

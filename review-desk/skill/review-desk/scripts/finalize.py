@@ -11,7 +11,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-SKILL_VERSION = "7"
+SKILL_VERSION = "8"
 SEVERITIES = ("blocker", "should-fix", "nit", "question")
 VERDICTS = ("approve", "ask", "request_changes")
 GROUPS = ("core", "plumbing", "tests", "mechanical", "docs", "infra")
@@ -49,14 +49,36 @@ def plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
+def verdict_problems(findings: list, verdict: str) -> list[str]:
+    """Why this suggestion does not fit the findings. Every open finding counts, whoever raised it first:
+    a point a bot already made is not posted again, but it still stands in the way of an approval."""
+    open_ = [f for f in findings if f.get("status") != "withdrawn"]
+    ids = lambda *sev: ", ".join(f["id"] for f in open_ if f["severity"] in sev)
+    if ids("blocker") and verdict != "request_changes":
+        return [f"there is a blocker ({ids('blocker')}), so the verdict must be request_changes (or lower the finding's severity)"]
+    if ids("should-fix", "question") and verdict == "approve":
+        return [f"{ids('should-fix', 'question')} is still open, so the verdict cannot be approve, even when someone else already "
+                "raised it: use ask, or lower the finding to a nit if it should not hold the merge"]
+    if verdict == "request_changes" and not ids("blocker", "should-fix"):
+        return ["request_changes needs at least one blocker or should-fix finding"]
+    return []
+
+
 def verdict_line(findings: list, since_last: dict | None) -> str:
     """The one-line count shown on the card. Computed, never written by hand."""
-    live = [f for f in findings if f.get("status") != "withdrawn" and not f.get("duplicate_of")]
-    count = lambda *sev: sum(1 for f in live if f["severity"] in sev)
-    b, c, n = count("blocker"), count("should-fix", "question"), count("nit")
+    # A finding someone else already raised is not posted again, but the problem is still open:
+    # it counts here, marked as already raised, so the line never reads "Safe to approve" over it.
+    open_ = [f for f in findings if f.get("status") != "withdrawn"]
+    live = [f for f in open_ if not f.get("duplicate_of")]
+    count = lambda fs, *sev: sum(1 for f in fs if f["severity"] in sev)
+    b, c, n = count(open_, "blocker"), count(open_, "should-fix", "question"), count(live, "nit")
+    raised = count(open_, "blocker", "should-fix", "question") - count(live, "blocker", "should-fix", "question")
+    note = "" if not raised else " (already raised)" if raised == b + c else f" ({raised} already raised)"
     parts = ([plural(b, "blocker")] if b else []) + ([plural(c, "thing") + " to check"] if c else [])
     if not parts:
         parts = ["Safe to approve"]
+    else:
+        parts[-1] += note
     if n:
         parts.append(plural(n, "nit"))
     if since_last and since_last.get("my_comments"):
@@ -215,13 +237,10 @@ def main() -> None:
         since_last = {"last_review": bundle["my_last_review"], "summary": [short(s, 240) for s in summary], "my_comments": rows}
 
     rec = src.get("recommendation") or {}
-    live_now = [f for f in findings if f["status"] != "withdrawn" and not f["duplicate_of"]]
     if rec.get("verdict") not in VERDICTS:
         errors.append(f"recommendation.verdict must be one of {VERDICTS}")
-    elif any(f["severity"] == "blocker" for f in live_now) and rec["verdict"] != "request_changes":
-        errors.append("recommendation: there is a blocker, so the verdict must be request_changes (or lower the finding's severity)")
-    elif rec["verdict"] == "request_changes" and not any(f["severity"] in ("blocker", "should-fix") for f in live_now):
-        errors.append("recommendation: request_changes needs at least one blocker or should-fix finding")
+    elif not reuse:  # a stored review that is only being reused for reply drafts was accepted under the rules of its day
+        errors.extend("recommendation: " + e for e in verdict_problems(findings, rec["verdict"]))
     if not text_ok(rec.get("reason"), 5, 240):
         errors.append("recommendation.reason must be one sentence of 5-240 characters")
 
