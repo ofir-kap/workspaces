@@ -48,12 +48,11 @@ const Board = (() => {
       if (openAdd === n.id) {
         const inp = el("input", "mb-cladd"); inp.id = "mbadd-" + n.id; inp.placeholder = "Add an item (@ to send it to someone)"; inp.setAttribute("aria-label", "New checklist item"); stop(inp);
         Mention.attach(inp, () => pid);
-        inp.onfocus = () => { App.editingText = true; };
         inp.onkeydown = e => {
           if (e.key === "Enter") { e.preventDefault(); const v = inp.value.trim(); if (v) { inp.value = ""; Notes.add(pid, v, n.id); } }
           if (e.key === "Escape") { inp.blur(); }
         };
-        inp.onblur = () => { App.editingText = false; setTimeout(() => { if (document.activeElement?.id !== inp.id) { openAdd = null; render(); } }, 120); };
+        inp.onblur = () => { setTimeout(() => { if (document.activeElement?.id !== inp.id) { openAdd = null; render(); } }, 120); };
         cl.append(inp);
       }
       card.append(cl);
@@ -88,6 +87,7 @@ const Board = (() => {
   function render() {
     if (!host || $("sec-me").hidden || Drag.active() || App.editingText) return;
     const prevInput = $("mbNewCard"), keep = prevInput && { value: prevInput.value, focused: document.activeElement === prevInput, pos: prevInput.selectionStart };
+    const prevAdd = document.activeElement?.classList.contains("mb-cladd") ? document.activeElement : null, keepAdd = prevAdd && { id: prevAdd.id, value: prevAdd.value, pos: prevAdd.selectionStart };
     host.textContent = "";
     const all = cards();
     const board = el("div", "mb-board");
@@ -133,6 +133,8 @@ const Board = (() => {
     const input = $("mbNewCard");
     if (input && keep) { input.value = keep.value; if (keep.focused) { input.focus(); input.setSelectionRange(keep.pos, keep.pos); } }
     if (refocus && input) { refocus = false; input.focus(); }
+    const add = keepAdd && $(keepAdd.id);
+    if (add) { add.value = keepAdd.value; add.focus(); add.setSelectionRange(keepAdd.pos, keepAdd.pos); }
   }
 
   function orderBefore(col, beforeId, selfId) {

@@ -314,14 +314,19 @@ const Plan = (() => {
     box.append(el("p", "asof", "Jira moves tickets that are still open into the next sprint when it closes this one."));
     box.append(el("h5", null, "Current sprint page"));
     box.append(el("p", "asof", cal.current ? "Its timeline is replaced by this plan now. Sprint tickets not on this plan go to its Not scheduled bucket." : "Its timeline is replaced by this plan once the next sprint starts. Sprint tickets not on this plan go to its Not scheduled bucket."));
-    box.append(el("h5", null, "Slack: post to #automations-dev"));
-    box.append(el("pre", "pl-pre", slackMessage(cal)));
+    const post = el("input"); post.type = "checkbox"; post.id = "plPostSlack"; post.checked = true;
+    const lbl = el("label", "pl-post"); lbl.append(post, " Slack: post to #automations-dev");
+    const pre = el("pre", "pl-pre", slackMessage(cal));
+    const sync = () => { pre.classList.toggle("off", !post.checked); $("plDlgOk").textContent = post.checked ? "Finalize: update Jira and post" : "Finalize: update Jira only"; };
+    post.onchange = sync; sync();
+    const h = el("h5"); h.append(lbl); box.append(h, pre);
     $("plDlgStatus").textContent = "";
     $("plDlg").hidden = false;
   }
 
   async function finalize() {
     const cal = calendar(); if (!cal || busy) return;
+    const postSlack = $("plPostSlack")?.checked !== false;
     busy = true; $("plDlgOk").disabled = true; $("plDlgCancel").disabled = true;
     const status = msg => { $("plDlgStatus").textContent = msg; };
     const server = App.config.connectors.jira, placed = structuredClone(placedIn(cal));
@@ -342,8 +347,10 @@ const Plan = (() => {
       }
       status("Saving the plan for Current sprint…");
       prevSprintDoc = await Sprint.setFinalized(cal.startIso, Object.fromEntries(Object.entries(placed).map(([k, p]) => [k, { start: p.start, days: p.days }])));
-      status("Posting to #automations-dev…");
-      await App.mcp.callTool(App.config.connectors.slack, "slack_send_message", { channel_id: cfg().planningChannel, message: slackMessage(cal) }, { cache: false });
+      if (postSlack) {
+        status("Posting to #automations-dev…");
+        await App.mcp.callTool(App.config.connectors.slack, "slack_send_message", { channel_id: cfg().planningChannel, message: slackMessage(cal) }, { cache: false });
+      }
     } catch (e) {
       status("Something failed. Rolling back…");
       const failed = await rollbackJira();
@@ -357,7 +364,7 @@ const Plan = (() => {
       clearUndo(); render(); loadTickets(); return;
     }
     busy = null; $("plDlg").hidden = true; $("plDlgCancel").disabled = false;
-    notice = { kind: "info", text: `Plan finalized: ${toAdd.length} ticket${toAdd.length === 1 ? "" : "s"} added to ${cal.sp.name}, posted to #automations-dev.` };
+    notice = { kind: "info", text: `Plan finalized: ${toAdd.length} ticket${toAdd.length === 1 ? "" : "s"} added to ${cal.sp.name}, ${postSlack ? "posted to #automations-dev" : "nothing posted to Slack"}.` };
     // Current sprint lists tickets from the shared Jira load, which doesn't know about the ones just added yet.
     clearUndo(); render(); loadTickets(); loadJira();
   }
