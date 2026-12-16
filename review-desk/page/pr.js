@@ -14,6 +14,8 @@ const Dec = {
       d.findings = d.findings || {}; d.replies = d.replies || {};
     }
     if (rv && rv.head_sha && d.head_sha !== rv.head_sha) { d.head_sha = rv.head_sha; d.findings = {}; }
+    /* A re-review of the same commit writes new findings under the same ids, so keep/drop/edit choices made on the earlier one do not carry over. */
+    if (rv && rv.finished_at && d.review_at !== rv.finished_at) { if (d.review_at) d.findings = {}; d.review_at = rv.finished_at; }
     return d;
   },
   save(n) { saveSoon("decisions/" + n, () => JSON.parse(JSON.stringify(Dec.local[n]))); },
@@ -57,6 +59,48 @@ function fileLink(rec, path) {
   return a;
 }
 
+/* Where a finding came from: the code-only first read, the comparison with the description, or a chat. */
+const ORIGIN = { "second pass": ["Found on the second pass", "p-muted"], chat: ["Added in the chat", "p-muted"] };
+const toFinding = (st, fid, rv) => { const f = (rv.findings || []).find(x => x.id === fid); return f ? btn("btn sm quiet", "Finding " + f.n, () => { const c = document.getElementById("f-" + st.n + "-" + f.id); if (c) c.scrollIntoView({ block: "center" }); }) : null; };
+
+/* What the description says against what the code does. A difference the review is certain of is also a finding. */
+function descriptionPanel(rv, st) {
+  const d = rv.description; if (!d || (d.empty && !(d.checks || []).length)) return null;
+  const checks = d.checks || [], n = checks.length;
+  const p = panel("Description vs code", n ? n + (n === 1 ? " difference" : " differences") : "No differences found", "s-desc"), pb = el("div", "pb since");
+  if (d.summary) pb.append(el("p", null, d.summary));
+  const KIND = { wrong: ["Says otherwise", "bug"], missing: ["Not mentioned", "check"] }, SURE = { likely: "Likely, not certain.", unsure: "Not sure." }, list = el("div");
+  for (const c of checks) {
+    const k = KIND[c.kind] || KIND.wrong, r = el("div", "mine"), a = el("span", "a");
+    a.append(document.createTextNode("The code: " + c.actual + (c.where ? " (" + c.where + ")" : "") + (SURE[c.certainty] ? " " + SURE[c.certainty] : "") + " "));
+    const link = c.finding && toFinding(st, c.finding, rv); if (link) a.append(link);
+    r.append(el("span", "pill p-" + k[1], k[0]), el("span", "q", "The description: " + c.claim), a); list.append(r);
+  }
+  if (n) pb.append(list);
+  p.append(pb); return p;
+}
+/* The first pass, written from the code before the description and the comments were opened, and what the second pass did with it. */
+function firstReadPanel(rv, st) {
+  const fr = rv.first_read; if (!fr) return null;
+  const p = panel("First read: the code alone", "Written before the description and comments were opened", "s-first"), pb = el("div", "pb since");
+  const list = (label, items, text) => { if (!(items || []).length) return; pb.append(el("div", "lbl", label)); const ul = el("ul"); for (const x of items) ul.append(el("li", null, text(x))); pb.append(ul); };
+  list("What the change does", fr.reading, x => x);
+  list("Behaviour changes found", fr.changes, x => x.what + (x.path ? " (" + x.path.split("/").pop() + ")" : ""));
+  list("Followed outside the diff", fr.traced, x => x);
+  if ((fr.findings || []).length) {
+    pb.append(el("div", "lbl", "Draft findings, and what became of them"));
+    const OUT = { kept: ["Kept", "ok"], revised: ["Revised", "check"], dropped: ["Dropped", "muted"] }, box = el("div");
+    for (const f of fr.findings) {
+      const o = OUT[f.outcome] || OUT.kept, r = el("div", "mine"), a = el("span", "a");
+      a.append(document.createTextNode((f.why || "") + (f.confirmed_in ? " (" + f.confirmed_in + ") " : " ")));
+      const link = f.finding && toFinding(st, f.finding, rv); if (link) a.append(link);
+      r.append(el("span", "pill p-" + o[1], o[0]), el("span", "q", f.comment), a); box.append(r);
+    }
+    pb.append(box);
+  }
+  p.append(pb); return p;
+}
+
 function findingEl(f, st) {
   const d = st.dec, cur = () => d.findings[f.id] || {};
   const wdNow = () => f.status === "withdrawn" && !cur().restored;
@@ -65,9 +109,13 @@ function findingEl(f, st) {
   const card = el("article", "finding"); card.id = "f-" + st.n + "-" + f.id; card.style.scrollMarginTop = "84px";
   const h = el("div", "f-h"), sev = SEV[f.severity] || SEV.nit, status = el("span", "f-status");
   h.append(el("span", "f-num", String(f.n)), el("span", "pill " + sev[1], sev[0]), el("span", "f-loc", f.general ? "Whole PR · goes in the review summary" : f.path + ":" + f.line), status);
+  if (f.live_on_merge && (f.severity === "blocker" || f.severity === "should-fix")) { const lp = el("span", "pill p-bug", "Live on merge"); lp.dataset.tip = "Takes effect as soon as the PR merges, with its flags off"; h.insertBefore(lp, status); }
+  if (f.description_mismatch) h.insertBefore(el("span", "pill p-check", "Description mismatch"), status);
+  if (ORIGIN[f.origin]) h.insertBefore(el("span", "pill " + ORIGIN[f.origin][1], ORIGIN[f.origin][0]), status);
   const inner = el("div", "f-in"), body = el("div"); let p = el("p", "f-text", text()); body.append(p);
   const notes = el("div", "f-notes");
-  if (f.intent_check) notes.append(el("span", "intent", "Checked against the ticket: " + f.intent_check));
+  if (f.evidence) notes.append(el("span", "intent", "Evidence: " + f.evidence));
+  else if (f.intent_check) notes.append(el("span", "intent", "Checked against the ticket: " + f.intent_check));
   if (f.duplicate_of) { const dup = el("span", "dup"); dup.append(document.createTextNode("Already raised by " + (f.duplicate_of.bot ? botName(f.duplicate_of.by) : f.duplicate_of.by) + (f.duplicate_of.excerpt ? ": “" + cut(f.duplicate_of.excerpt, 140) + "” " : " ")), extLink(null, "Open ↗", f.duplicate_of.url)); notes.append(dup); }
   if (f.status === "reworded" && f.previous_comment) notes.append(el("span", null, "Reworded. Before: " + f.previous_comment));
   const acts = el("div", "f-acts"), seg = el("div", "seg");
@@ -203,7 +251,7 @@ function renderPR(n) {
     const sg = suggestionOf(rv), sb = el("div", "sugg t-" + sg.tone);
     sb.append(el("div", "lbl", state.state === "ready" ? "The review suggests" : "The earlier review suggested"), el("div", "sv", sg.label));
     if (sg.reason) sb.append(el("p", null, sg.reason));
-    sb.append(el("span", "asof", [rv.verdict_line, "reviewed " + agoText(rv.finished_at) + " at commit " + String(rv.head_sha).slice(0, 7), rv.read_minutes ? "about " + rv.read_minutes + " min to read" : ""].filter(Boolean).join(" · ")));
+    sb.append(el("span", "asof", [rv.verdict_line, "reviewed " + agoText(rv.finished_at) + " at commit " + String(rv.head_sha).slice(0, 7), rv.read_minutes ? "about " + rv.read_minutes + " min to read" : "", rv.first_read ? "code read before the description" : ""].filter(Boolean).join(" · ")));
     const sa = el("div", "sugg-acts"), sid = reviewSession(rec.n, rv);
     if (sid) { const chat = extLink("btn", "Chat with the reviewer ↗", sessionUrl(sid)); chat.style.textDecoration = "none"; chat.dataset.tip = "Opens the Claude session that prepared this review. Ask it anything. A finding it withdraws, rewords or adds shows up here."; sa.append(chat); }
     if (repoReviewable(rec.n)) sa.append(runButton(rec.n, "refresh", "Re-review now"));
@@ -227,13 +275,14 @@ function renderPR(n) {
     leftc.style.cssText = "display:flex;flex-direction:column;gap:12px;min-width:0";
     const ol = el("ol"); for (const t of b.what || []) ol.append(el("li", null, t)); leftc.append(ol);
     if (b.before || b.after) { const ba = el("div", "ba"), b1 = el("div"), b2 = el("div", "after"); b1.append(el("div", "lbl", "Before"), el("div", null, b.before || "")); b2.append(el("div", "lbl", "After"), el("div", null, b.after || "")); ba.append(b1, b2); leftc.append(ba); }
+    if (b.scenario) { const sc = el("div", "intent-box"); sc.append(el("div", "lbl", "Example"), el("div", null, b.scenario.case), el("div", "sc-ba", "Before: " + b.scenario.before), el("div", "sc-ba", "Now: " + b.scenario.after)); leftc.append(sc); }
     if (rv.ticket && rv.ticket.intent) { const ib = el("div", "intent-box"); ib.append(el("div", "lbl", "What the ticket asks for" + (rv.ticket.key ? " · " + rv.ticket.key : "")), el("div", null, rv.ticket.intent)); leftc.append(ib); }
     wg.append(leftc);
     if ((b.flow || []).length) wg.append(flowList(b.flow, b.flow_changed || [])); else wg.style.gridTemplateColumns = "minmax(0, 1fr)";
     wb.append(wg); w.append(wb); main.append(w);
 
     if (b.risk) {
-      const r = panel("Risk", "From the PR description and the diff", "s-risk"), rb = el("div", "pb"), rg = el("div", "risk"), rc1 = el("div"), rc2 = el("div");
+      const r = panel("Risk", rv.first_read ? "The review's own reading of the code" : "From the PR description and the diff", "s-risk"), rb = el("div", "pb"), rg = el("div", "risk"), rc1 = el("div"), rc2 = el("div");
       rc1.append(el("div", "lbl", "Reversibility")); const cls = el("div"); cls.append(el("span", "pill p-accent", b.risk.reversibility || "not stated")); rc1.append(cls);
       if (b.risk.recovery) { const rp = el("p", null, b.risk.recovery); rp.style.marginTop = "6px"; rc1.append(rp); }
       rc2.append(el("div", "lbl", "What could break")); const ul = el("ul"); for (const x of b.risk.could_break || []) ul.append(el("li", null, x)); rc2.append(ul);
@@ -259,16 +308,30 @@ function renderPR(n) {
     main.append(fp); st.fcount = fcount;
 
     if ((rv.others || []).length) {
-      const op = panel("What others said", "Existing threads", "s-others"), ob = el("div", "others");
-      for (const o of rv.others) {
-        const row = el("div", "o-row"), wh = el("div", "who"); wh.append(document.createTextNode(o.bot ? botName(o.by) : o.by), el("span", "pill " + (o.bot ? "p-muted" : "p-purple"), o.bot ? "bot" : "person"));
+      const STANCE = { agree: ["The review agrees", "bug"], unsure: ["Not sure", "check"], disagree: ["The review disagrees", "muted"], fixed: ["Already fixed", "ok"] }, RANK = { agree: 0, unsure: 1, disagree: 2, fixed: 3 };
+      const judged = rv.others.some(o => o.stance), open = rv.others.filter(o => o.resolved !== true), agreed = open.filter(o => o.stance === "agree").length;
+      const rows = rv.others.slice().sort((x, y) => (x.resolved === true) - (y.resolved === true) || (RANK[x.stance] == null ? 9 : RANK[x.stance]) - (RANK[y.stance] == null ? 9 : RANK[y.stance]));
+      const op = panel("What others said", judged ? open.length + " open · the review agrees with " + agreed : "Existing threads", "s-others"), ob = el("div", "others");
+      for (const o of rows) {
+        const row = el("div", "o-row" + (o.resolved === true ? " done" : "")), wh = el("div", "who"); wh.append(document.createTextNode(o.bot ? botName(o.by) : o.by), el("span", "pill " + (o.bot ? "p-muted" : "p-purple"), o.bot ? "bot" : "person"));
         const ws = el("div", "what-s"); if (o.path) ws.append(el("b", null, o.path.split("/").pop() + (o.line ? ":" + o.line : "") + ". "));
         ws.append(document.createTextNode(cut(o.excerpt, 260) + (o.replies ? " (" + o.replies + (o.replies === 1 ? " reply) " : " replies) ") : " ")), extLink(null, "↗", o.url));
+        if (o.stance || o.resolved === true) {
+          const sn = el("div", "o-stance"), s = STANCE[o.stance];
+          if (o.resolved === true) sn.append(el("span", "pill p-muted", "Resolved"));
+          if (s) sn.append(el("span", "pill p-" + s[1], s[0]), el("span", null, o.note || ""));
+          const link = o.finding && toFinding(st, o.finding, rv); if (link) sn.append(link);
+          ws.append(sn);
+        }
         row.append(wh, ws); ob.append(row);
       }
-      op.append(ob); later.others = op;
+      op.append(ob);
+      /* Once the review has taken a position on the open comments, they are part of the review and sit with the findings. */
+      if (judged && open.length) main.append(op); else later.others = op;
     }
-    for (const k of ["map", "others", "risk"]) if (later[k]) main.append(fold(later[k], k));
+    const dp = descriptionPanel(rv, st); if (dp) { if ((rv.description.checks || []).length) main.append(dp); else later.desc = dp; }
+    const fr = firstReadPanel(rv, st); if (fr) later.first = fr;
+    for (const k of ["map", "others", "desc", "risk", "first"]) if (later[k]) main.append(fold(later[k], k));
   }
   if (v.reason !== "Reply needed") replyNodes.forEach(x => main.append(x));
 

@@ -45,7 +45,8 @@ are never stored: the page reads those from GitHub.
       "general": false,                            // which the page posts inside the review summary, not inline
       "snippet": [{"n": 56, "text": "…", "hit": false}, {"n": 58, "text": "…", "hit": true}],
       "comment": "the draft comment, 1-600 characters",
-      "intent_check": "why this stands against the ticket and the PR's own notes",
+      "evidence": "what the reviewer read that shows it, with file and line",
+      "origin": "code" | "description" | "comment" | "second pass" | "chat",
       "duplicate_of": null | {"by": "coderabbitai[bot]", "bot": true, "url": "…", "excerpt": "…"},
       "default": "keep" | "drop",                   // "drop" when duplicate_of is set
       "status": "active" | "withdrawn" | "reworded", "previous_comment": "…"?   // set by Discuss answers
@@ -71,6 +72,21 @@ are never stored: the page reads those from GitHub.
   "posted": null | {"event": "APPROVE", "at": "…", "head_sha": "…", "comments": 3, "review_url": "…"},
   "replies": {"r123": {"text": "edited draft"?, "posted_at": "…"?}} }
 ```
+
+## The two passes in the stored review
+
+A review written by skill version 9 or later also carries what each pass produced:
+
+- `first_read`: `{sealed_at, reading[], changes[{what, path}], traced[], findings[{id, severity, path, line, comment,
+  outcome: "kept"|"revised"|"dropped", finding, why, confirmed_in}]}`. The draft written from the code alone, sealed
+  before the description was opened, and what the second pass did with each of its findings.
+- `description`: `{empty, summary, checks[{kind: "wrong"|"missing", claim, actual, where, certainty, finding}]}`.
+  Where the PR's description and the code differ.
+- `others[]` gains `resolved`, `outdated`, and for every open thread `stance` ("agree"|"disagree"|"fixed"|"unsure"),
+  `note` and `finding`: the review's position on each comment someone else left.
+- `brief.scenario`: `{case, before, after}`, one concrete example.
+
+Older reviews have none of these, and the page shows them without the matching sections.
 
 ## The review's session
 

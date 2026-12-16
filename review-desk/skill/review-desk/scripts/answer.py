@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from finalize import SEVERITIES, VERDICTS, load, patch_lines, text_ok, verdict_line, verdict_problems  # noqa: E402
+from finalize import SEVERITIES, load, patch_lines, text_ok, verdict_for, verdict_line  # noqa: E402
 
 ACTIONS = ("withdraw", "reword", "add")
 
@@ -55,6 +55,13 @@ def main() -> None:
                 if f["severity"] == "nit" and not text.lower().startswith("nit"):
                     text = "Nit: " + text[:1].lower() + text[1:]
                 f["comment"], f["status"] = text, "reworded"
+                if c.get("severity") is not None:
+                    if c["severity"] not in SEVERITIES:
+                        errors.append(f"{tag}: severity must be one of {SEVERITIES}")
+                    else:
+                        f["severity"] = c["severity"]
+                if isinstance(c.get("live_on_merge"), bool):
+                    f["live_on_merge"] = c["live_on_merge"]
                 applied.append({"finding": f["id"], "n": f["n"], "action": "reworded"})
         else:
             n = c.get("finding") or {}
@@ -64,8 +71,11 @@ def main() -> None:
                 errors.append(f"{tag}: the new finding needs an id that is not used yet")
             if n.get("severity") not in SEVERITIES:
                 errors.append(f"{tag}: severity must be one of {SEVERITIES}")
-            if not text_ok(n.get("comment"), 1, 600) or not text_ok(n.get("intent_check"), 5, 400):
-                errors.append(f"{tag}: the new finding needs a comment (1-600) and an intent_check (5-400)")
+            if n.get("severity") in ("blocker", "should-fix") and not isinstance(n.get("live_on_merge"), bool):
+                errors.append(f"{tag}: a {n.get('severity')} needs live_on_merge: true or false")
+            evidence = n.get("evidence") or n.get("intent_check")
+            if not text_ok(n.get("comment"), 1, 600) or not text_ok(evidence, 10, 500):
+                errors.append(f"{tag}: the new finding needs a comment (1-600) and evidence (10-500): what you read that shows it")
             if not general and path not in files:
                 errors.append(f"{tag}: {path} is not a file in this PR")
             elif not general and line not in files[path]["commentable"]:
@@ -73,28 +83,32 @@ def main() -> None:
             elif not general:
                 lines = patch_lines(files[path]["patch"])
                 snippet = [{"n": k, "text": lines[k], "hit": k == line} for k in range(line - 3, line + 2) if k in lines]
-            if len(doc["findings"]) >= 9:
+            if len(doc["findings"]) >= 30:
                 errors.append(f"{tag}: the review already has {len(doc['findings'])} findings; withdraw one before adding")
             comment = (n.get("comment") or "").strip()
             if n.get("severity") == "nit" and not comment.lower().startswith("nit"):
                 comment = "Nit: " + comment[:1].lower() + comment[1:]
             new = {"id": fid, "n": max([f["n"] for f in doc["findings"]] + [0]) + 1, "severity": n.get("severity"),
                    "path": path, "line": line, "side": "RIGHT", "general": general, "snippet": snippet, "comment": comment,
-                   "intent_check": (n.get("intent_check") or "").strip(), "duplicate_of": None, "default": "keep",
+                   "evidence": (evidence or "").strip(), "live_on_merge": bool(n.get("live_on_merge")), "origin": "chat", "duplicate_of": None, "default": "keep",
                    "status": "active", "added_in_discussion": True}
             doc["findings"].append(new)
             by_id[fid] = new
             applied.append({"finding": fid, "n": new["n"], "action": "added"})
 
+    # The suggestion is worked out again from the findings as they now stand. Only its reason is written by hand.
     rec = answer.get("recommendation")
-    if rec is not None and doc:
-        if rec.get("verdict") not in VERDICTS or not text_ok(rec.get("reason"), 5, 240):
-            errors.append(f"recommendation needs a verdict from {VERDICTS} and a one-sentence reason")
-        else:
-            doc["recommendation"] = {"verdict": rec["verdict"], "reason": rec["reason"].strip()}
     if doc:
-        verdict = (doc.get("recommendation") or {}).get("verdict")
-        errors.extend(e + ": send a new recommendation" for e in verdict_problems(doc["findings"], verdict))
+        before, now_ = (doc.get("recommendation") or {}).get("verdict"), verdict_for(doc["findings"])
+        reason = (rec or {}).get("reason")
+        if rec is not None and rec.get("verdict") not in (None, now_):
+            errors.append(f"the findings now give {now_}, not {rec.get('verdict')}: leave the verdict out, it is worked out")
+        if reason is not None and not text_ok(reason, 5, 240):
+            errors.append("recommendation.reason must be one sentence of 5-240 characters")
+        elif reason is None and now_ != before:
+            errors.append(f"the suggestion changes from {before} to {now_}: give recommendation.reason, one sentence naming what decides it")
+        elif not errors:
+            doc["recommendation"] = {"verdict": now_, "reason": (reason or (doc.get("recommendation") or {}).get("reason") or "").strip()}
 
     if errors:
         print(json.dumps({"ok": False, "errors": errors}, indent=1))

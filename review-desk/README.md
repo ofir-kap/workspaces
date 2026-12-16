@@ -9,9 +9,11 @@ Each person runs their own copy. To build yours, follow [SETUP.md](SETUP.md).
 
 - **Board.** Three columns: waiting for you, reviewed and waiting on the author, approved. Merged or
   closed PRs collapse below. Cards carry the author and an area tag taken from the PR's Jira ticket.
-- **Prepared review.** For each PR that needs you, a review is written in the background: what the
-  PR does, a suggestion (approve, ask questions, request changes), findings on exact lines, a
-  reading map with links into the PR's changes, and risk.
+- **Prepared review.** For each PR that needs you, a review is written in the background, in two
+  passes: first from the code alone, then against the PR's description and every open comment.
+  You get what the PR does, a suggestion (approve, ask questions, request changes), findings on
+  exact lines with the evidence for each, where the description and the code differ, the review's
+  position on each comment others left, a reading map and risk.
 - **Your decisions.** Keep, drop or edit each finding, choose a verdict, preview exactly what will be
   posted, then post. Nothing reaches GitHub without that preview and your click.
 - **Chat.** Each review links to the Claude session that wrote it, so you can question it there.
@@ -27,9 +29,9 @@ Each person runs their own copy. To build yours, follow [SETUP.md](SETUP.md).
 | The reviewer task | created at setup | A Claude Code scheduled task with no schedule. The page starts it once per PR that needs a review, and it runs the skill. |
 
 AI runs only when a review is written. The page's own checks are plain code: one light GitHub call
-a minute for new review requests, and a full refresh every five minutes. A review run costs roughly
-$0.60 to $1 of the owner's Claude usage; a duplicate request for the same commit stops at the start
-for about $0.17.
+a minute for new review requests, and a full refresh every five minutes. A review run cost roughly
+$0.60 to $1.80 of the owner's Claude usage when it was a single pass; the two-pass review reads more
+and has not been measured yet. A duplicate request for the same commit stops at the start for about $0.17.
 
 The data the page and the reviewer exchange is described in
 [`skill/review-desk/references/store.md`](skill/review-desk/references/store.md).
@@ -39,7 +41,7 @@ The data the page and the reviewer exchange is described in
 Paths below are inside this folder, `review-desk/`.
 
 ```
-page/                  the page; index.html is the page body, the publisher adds the document around it
+page/                  the page; index.html is the page body (see SETUP.md for publishing it as a full document)
 skill/review-desk/     the reviewer skill: SKILL.md, references/, scripts/
 setup/                 what setup needs: the page's permissions and the task's instructions
 tests/                 browser tests against a stand-in for Claude's page runtime

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Decide whether this run still has work to do, before any reviewing starts.
 
-Reads   <dir>/bundle.json, <dir>/run.json, <dir>/prev/reviews/<id>.json, <dir>/prev/runs/<id>.json
+Reads   <dir>/code.json, <dir>/run.json, <dir>/prev/reviews/<id>.json, <dir>/prev/runs/<id>.json
 Prints  {"go": true} or {"go": false, "reason": "..."}
 A review can be started from more than one place (the Review Desk page, the Gmail listener, a button).
 This keeps the second start for the same commit from doing the whole review again. No AI, no network.
@@ -29,9 +29,9 @@ def main() -> None:
     args = [a for a in sys.argv[1:] if a != "--force"]
     force = "--force" in sys.argv[1:]
     d = Path(args[0] if args else "/tmp/review-desk")
-    bundle, mine = load(d / "bundle.json"), load(d / "run.json") or {}
+    bundle, mine = load(d / "code.json") or load(d / "bundle.json"), load(d / "run.json") or {}
     if not bundle:
-        sys.exit("bundle.json must exist in " + str(d))
+        sys.exit("code.json must exist in " + str(d) + ": run collect.py first")
     doc_id = bundle.get("doc_id") or str(bundle["pr"])
 
     def stored(kind: str) -> dict | None:

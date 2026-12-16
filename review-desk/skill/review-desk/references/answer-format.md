@@ -25,17 +25,33 @@ say why in one or two sentences.
 **"Re-check", "verify" or "how is this done elsewhere"** means read more code, not rephrase. Name
 the places you looked.
 
+**"Is this comment right?"** about someone else's comment, a bot's included, gets a real check
+against the code at the current head. Say agree or disagree and the file and line that decide it.
+If it is right and the review does not have it, `add` it as its own finding with `duplicate_of`.
+
+**"Anything not already raised?"** means the review was not complete. Go through the checklist in
+`review-format.md` again for the parts `checked` and the first read's `traced` do not cover, say
+which parts you covered this time, and `add` what you find.
+
+**When the reviewer shows you missed something,** say in one sentence what you did not check, fix
+the review, and do not defend the earlier suggestion. Do not explain the miss by what the PR's
+description said.
+
+**"Post it"** cannot be done here. Say that the finding is on the page now, and that they post from
+the PR's page there: choose a verdict, then Preview, then Post.
+
 ## answer.json (only when the review has to change)
 
 ```
 {
   "changes": [
     {"action": "withdraw", "finding": "f2"},
-    {"action": "reword",   "finding": "f3", "comment": "the new comment text, 1-600 characters"},
-    {"action": "add",      "finding": {"id": "f6", "severity": "should-fix", "path": "…", "line": 40,
-                                        "comment": "…", "intent_check": "…"}}
+    {"action": "reword",   "finding": "f3", "comment": "the new comment text, 1-600 characters",
+                           "severity": "nit", "live_on_merge": false},
+    {"action": "add",      "finding": {"id": "f6", "severity": "should-fix", "live_on_merge": true, "path": "…", "line": 40,
+                                        "comment": "…", "evidence": "…"}}
   ],
-  "recommendation": {"verdict": "approve" | "ask" | "request_changes", "reason": "one sentence"}
+  "recommendation": {"reason": "one sentence"}
 }
 ```
 
@@ -43,6 +59,7 @@ the places you looked.
   the number shown on the page). `add` follows the same rules as a finding in a review (a line
   inside the diff, or `path` and `line` both null for a point about the whole PR); give it an id
   that is not used yet.
-- Send `recommendation` only when the changes alter what you would suggest. A blocker forces
-  `request_changes`; without a blocker or should-fix left, it cannot stay `request_changes`.
+- `reword` may also change a finding's `severity` and `live_on_merge`, when the talk showed the level was wrong.
+- The suggestion is worked out by the script from the findings as they stand after your changes. You never
+  write the verdict. When it changes, the script asks for `recommendation.reason`.
 - The script recomputes the count line and fills snippets. Do not write those.

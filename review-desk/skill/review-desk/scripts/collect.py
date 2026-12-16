@@ -1,6 +1,17 @@
 #!/usr/bin/env python3
-"""Collect everything a review needs about one PR into /tmp/review-desk/bundle.json. No judgement, no AI."""
+"""Collect everything a review needs about one PR. No judgement, no AI.
+
+A review is written in two passes. The first reads the code only, so this script writes two things:
+
+  code.json            the diff and nothing that says what the PR is meant to do
+  .sealed/bundle.b64   everything else (title, description, labels, comments, other reviews), packed
+
+`open_context.py` unpacks the second into bundle.json and context.json, and only once the first-pass
+draft is saved. `--open` skips the seal, for a chat that needs the bundle back after the machine was replaced.
+"""
 import argparse
+import base64
+import gzip
 import json
 import os
 import re
@@ -113,6 +124,7 @@ def main() -> None:
     ap.add_argument("--me", required=True, help="GitHub login of the reviewer this desk belongs to")
     ap.add_argument("--dir", default="/tmp/review-desk")
     ap.add_argument("--checkout", action="store_true", help="check out the PR head, detached, in the current repo")
+    ap.add_argument("--open", action="store_true", help="write bundle.json straight away instead of sealing it")
     a = ap.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", a.repo):
         sys.exit(f"--repo must look like owner/name, got {a.repo!r}")
@@ -147,6 +159,20 @@ def main() -> None:
                               "body": c["body"]} for c in cs]}
 
     tv = [thread_view(r, cs) for r, cs in threads.items()]
+    # Whether a thread is resolved or outdated is not in GitHub's REST answers; this endpoint adds it where it exists.
+    state = subprocess.run(["gh", "api", f"{base}/pulls/{a.pr}/ccr/review_threads"], capture_output=True, text=True)
+    marks: dict[int, dict] = {}
+    if state.returncode == 0:
+        try:
+            for th in json.loads(state.stdout):
+                for cid in th.get("comment_ids") or []:
+                    marks[cid] = th
+        except (ValueError, AttributeError):
+            marks = {}
+    for t_ in tv:
+        m = marks.get(t_["root"])
+        t_["resolved"] = bool(m["resolved"]) if m else None      # None: not known
+        t_["outdated"] = bool(m.get("outdated")) if m else None
     needs_reply = []
     for t in tv:
         my_last = max((c["at"] for c in t["comments"] if c["by"] == me), default="")
@@ -205,15 +231,27 @@ def main() -> None:
     }
     out = Path(a.dir)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "bundle.json").write_text(json.dumps(bundle, indent=1))
+    # Left over from an earlier job in this session: a draft or an opened bundle must never carry over to a new head.
+    for stale in ("bundle.json", "context.json", "code.json", "draft.json", "draft_sealed.json", "review.json"):
+        (out / stale).unlink(missing_ok=True)
+    code = {k: bundle[k] for k in ("repo", "doc_id", "pr", "base", "head_sha", "size", "kind", "requested_kind", "checkout",
+                                   "commits_since_my_review", "since_patch", "files")}
+    code["note"] = ("Code only. The PR's title, description, labels, branch name, comments and other reviews are sealed "
+                    "until the first-pass draft is saved. Do not look them up another way.")
+    (out / "code.json").write_text(json.dumps(code, indent=1))
+    sealed = out / ".sealed"
+    sealed.mkdir(exist_ok=True)
+    (sealed / "bundle.b64").write_bytes(base64.b64encode(gzip.compress(json.dumps(bundle).encode())))
+    if a.open:
+        (out / "bundle.json").write_text(json.dumps(bundle, indent=1))
     # The Claude session this run happens in, so the Review Desk page can link to it for a chat about the review.
     session = re.sub(r"^cse_", "session_", os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID", ""))
     session = session if re.fullmatch(r"session_[A-Za-z0-9]{8,60}", session) else None
     (out / "run.json").write_text(json.dumps({"pr": a.pr, "repo": a.repo, "doc_id": doc_id, "kind": a.kind, "status": "running",
                                               "head_sha": bundle["head_sha"], "started_at": now, "session": session}))
     print(json.dumps({"pr": a.pr, "doc_id": doc_id, "kind": bundle["kind"], "head_sha": bundle["head_sha"], "files": len(files),
-                      "threads": len(tv), "needs_my_reply": len(needs_reply), "jira": bundle["jira"],
-                      "checkout": checkout, "dir": str(out)}))
+                      "needs_my_reply": len(needs_reply), "checkout": checkout, "dir": str(out),
+                      "next": "bundle.json is open" if a.open else "read code.json, write draft.json, then run open_context.py"}))
 
 
 if __name__ == "__main__":

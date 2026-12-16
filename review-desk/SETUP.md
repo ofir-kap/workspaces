@@ -19,7 +19,10 @@ Every path in this guide is relative to the `review-desk/` folder of the reposit
 
 1. **Publish the page.** Publish the files in `page/` as a new, private artifact titled
    "Review Desk": `index.html` is the page, every other file in `page/` is published beside it at its
-   own name. Declare the capabilities in `setup/capabilities.json` exactly. Keep the artifact's
+   own name. Declare the capabilities in `setup/capabilities.json` exactly. `index.html` holds the page body
+   only: if your publishing tool asks for a complete HTML document, put it inside
+   `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>`
+   and `</body></html>` first, as `tests/run.sh` does for the test copy. Keep the artifact's
    address: it is the *store URL* below.
 
 2. **Write your settings.** In the page's database, set the document `config/app` to:

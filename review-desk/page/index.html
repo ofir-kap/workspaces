@@ -1,4 +1,5 @@
 <title>Review Desk</title>
+<meta name="claude:search" content="A private workspace for code review. It lists the pull requests waiting for the viewer in three columns, shows a prepared review for each one with findings on exact lines, and posts the review to GitHub after a preview. A card board with a detail page per pull request; a review queue or PR dashboard.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -162,6 +163,9 @@ body.refreshing .refresh .ico { animation: spin .9s linear infinite; }
 .sugg .lbl { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; color: var(--muted); }
 .sugg .sv { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
 .sugg p { margin: 0; max-width: 70ch; }
+.o-stance { display: flex; gap: 6px 8px; align-items: baseline; flex-wrap: wrap; margin-top: 5px; font-size: 13.5px; }
+.o-row.done { opacity: .62; }
+.sc-ba { color: var(--muted); font-size: 13.5px; }
 .sugg-acts { display: flex; gap: 8px 10px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
 .sugg.t-ok { background: var(--st-done-bg); border-color: transparent; } .sugg.t-ok .sv { color: var(--st-done-fg); }
 .sugg.t-purple { background: var(--st-review-bg); border-color: transparent; } .sugg.t-purple .sv { color: var(--st-review-fg); }
