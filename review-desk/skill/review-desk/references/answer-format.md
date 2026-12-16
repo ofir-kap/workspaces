@@ -33,9 +33,9 @@ If it is right and the review does not have it, `add` it as its own finding with
 `review-format.md` again for the parts `checked` and the first read's `traced` do not cover, say
 which parts you covered this time, and `add` what you find.
 
-**When the reviewer shows you missed something,** say in one sentence what you did not check, fix
-the review, and do not defend the earlier suggestion. Do not explain the miss by what the PR's
-description said.
+**When the reviewer shows you missed something,** check it against the code first. If they are
+right, say in one sentence what you did not check and fix the review; do not defend the earlier
+suggestion. If the code shows they are not, say so with the file and line.
 
 **"Post it"** cannot be done here. Say that the finding is on the page now, and that they post from
 the PR's page there: choose a verdict, then Preview, then Post.
@@ -47,8 +47,8 @@ the PR's page there: choose a verdict, then Preview, then Post.
   "changes": [
     {"action": "withdraw", "finding": "f2"},
     {"action": "reword",   "finding": "f3", "comment": "the new comment text, 1-600 characters",
-                           "severity": "nit", "live_on_merge": false},
-    {"action": "add",      "finding": {"id": "f6", "severity": "should-fix", "live_on_merge": true, "path": "…", "line": 40,
+                           "severity": "nit"},
+    {"action": "add",      "finding": {"id": "f6", "severity": "should-fix", "path": "…", "line": 40,
                                         "comment": "…", "evidence": "…"}}
   ],
   "recommendation": {"reason": "one sentence"}
@@ -59,7 +59,7 @@ the PR's page there: choose a verdict, then Preview, then Post.
   the number shown on the page). `add` follows the same rules as a finding in a review (a line
   inside the diff, or `path` and `line` both null for a point about the whole PR); give it an id
   that is not used yet.
-- `reword` may also change a finding's `severity` and `live_on_merge`, when the talk showed the level was wrong.
+- `reword` may also change a finding's `severity`, when the talk showed the level was wrong.
 - The suggestion is worked out by the script from the findings as they stand after your changes. You never
   write the verdict. When it changes, the script asks for `recommendation.reason`.
 - The script recomputes the count line and fills snippets. Do not write those.

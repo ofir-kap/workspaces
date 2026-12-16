@@ -37,8 +37,8 @@ def check_draft(draft: dict, code: dict) -> list[str]:
     if not (isinstance(reading, list) and 1 <= len(reading) <= 8 and all(text_ok(s, 10, 400) for s in reading)):
         errors.append("reading must be 1-8 sentences of 10-400 characters: what this change does, as the code shows it")
     changes = draft.get("changes")
-    if not (isinstance(changes, list) and 1 <= len(changes) <= 30):
-        errors.append("changes must list 1-30 behaviour changes you found in the code")
+    if not (isinstance(changes, list) and len(changes) <= 30):
+        errors.append("changes must list the behaviour changes you found in the code, at most 30 (empty only when nothing behaves differently)")
     for i, c in enumerate(changes if isinstance(changes, list) else []):
         if not (isinstance(c, dict) and text_ok(c.get("what"), 5, 300)):
             errors.append(f"changes[{i}]: 'what' must say the change in 5-300 characters")
@@ -66,8 +66,6 @@ def check_draft(draft: dict, code: dict) -> list[str]:
             errors.append(f"{tag}: severity must be one of {SEVERITIES}")
         if not text_ok(f.get("comment"), 1, 600):
             errors.append(f"{tag}: comment must be 1-600 characters")
-        if f.get("severity") in ("blocker", "should-fix") and not isinstance(f.get("live_on_merge"), bool):
-            errors.append(f"{tag}: a {f.get('severity')} needs live_on_merge: true or false")
         if not text_ok(f.get("evidence"), 10, 500):
             errors.append(f"{tag}: evidence must say what you read that shows it, 10-500 characters, with file and line")
         path, line = f.get("path"), f.get("line")

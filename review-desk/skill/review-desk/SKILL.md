@@ -49,6 +49,7 @@ comments. The scripts keep the two apart, so follow the order exactly.
    "<repo> is not attached to the reviewer task, so it cannot be read. Add it to the task to get
    prepared reviews for it."}` to `runs/<id>` and stop.
    `python3 S/scripts/collect.py <pr> --kind <kind> --repo <owner>/<name> --me <me> --checkout`
+   Add `--full` when the job line has `force=1`: the reviewer asked for a fresh review of the whole PR.
    It checks out the PR's head, detached, and writes `code.json` (the diff, and nothing that says
    what the PR is for) and `run.json`. Everything else about the PR is sealed. If it exits with an
    error, save `{"pr": <pr>, "repo": "<repo>", "kind": "<kind>", "status": "failed", "error":
@@ -81,7 +82,8 @@ comments. The scripts keep the two apart, so follow the order exactly.
    and a Jira tool is available (`getJiraIssue`, site `wenrix.atlassian.net`), fetch the ticket and
    write `ticket.json` as `{"key", "summary", "description"}`; otherwise skip that. Then write
    `review.json`: compare the description with your draft in both directions, take a position on
-   every open comment, and account for every draft finding. `S/references/review-format.md` says how.
+   every open comment, and account for every draft finding. When the reviewer has reviewed this PR
+   before, also report on each of their own earlier comments. `S/references/review-format.md` says how.
 7. **Finalize** (script). `python3 S/scripts/finalize.py`. It prints every problem it finds. Fix
    `review.json` and run it again until it prints `"ok": true`. Do not edit its output files.
 8. **Save.** `out/review_doc.json` to `reviews/<id>`, then `out/run_done.json` to `runs/<id>`.

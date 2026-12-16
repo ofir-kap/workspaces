@@ -125,6 +125,7 @@ def main() -> None:
     ap.add_argument("--dir", default="/tmp/review-desk")
     ap.add_argument("--checkout", action="store_true", help="check out the PR head, detached, in the current repo")
     ap.add_argument("--open", action="store_true", help="write bundle.json straight away instead of sealing it")
+    ap.add_argument("--full", action="store_true", help="review the whole PR even though the reviewer has reviewed it before")
     a = ap.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", a.repo):
         sys.exit(f"--repo must look like owner/name, got {a.repo!r}")
@@ -176,6 +177,9 @@ def main() -> None:
     needs_reply = []
     for t in tv:
         my_last = max((c["at"] for c in t["comments"] if c["by"] == me), default="")
+        # A thread that was resolved after the answer needs no reply from the reviewer.
+        if t.get("resolved") is True:
+            continue
         if t["mine"] and t["last_by"] != me and not is_bot(t["last_by"]) and not bot_written(t["comments"][-1]["body"]) and t["last_at"] > my_last:
             c = t["comments"][-1]
             needs_reply.append({"comment_id": c["id"], "where": "thread", "path": t["path"], "line": t["line"],
@@ -205,6 +209,11 @@ def main() -> None:
             (Path(a.dir) / "since.patch").write_text(r.stdout)
             since_patch = "since.patch"
 
+    # What the first pass covers: only what changed since the reviewer's last review, when there is such a change
+    # to read and a whole fresh review was not asked for. Everything else is a review of the whole PR.
+    changed_since = bool(since_patch and (Path(a.dir) / since_patch).read_text().strip())
+    scope = "since" if last and changed_since and not a.full else "full"
+
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     bundle = {
         "repo": a.repo, "doc_id": doc_id, "me": me, "pr": a.pr, "url": pr["html_url"], "title": pr["title"], "body": pr["body"] or "",
@@ -217,7 +226,7 @@ def main() -> None:
         "requested_reviewers": [u["login"] for u in pr["requested_reviewers"]],
         "requested_from_me_at": asked[-1] if asked else None,
         "my_last_review": last and {"state": last["state"], "at": last["submitted_at"], "commit": last["commit_id"]},
-        "commits_since_my_review": since, "since_patch": since_patch, "kind": "rereview" if last else "review", "requested_kind": a.kind,
+        "commits_since_my_review": since, "since_patch": since_patch, "kind": "rereview" if last else "review", "scope": scope, "requested_kind": a.kind,
         "checkout": checkout,
         "files": [{"path": f["filename"], "status": f["status"], "additions": f["additions"], "deletions": f["deletions"],
                    "group": group(f["filename"]), "patch": f.get("patch"),
@@ -234,7 +243,7 @@ def main() -> None:
     # Left over from an earlier job in this session: a draft or an opened bundle must never carry over to a new head.
     for stale in ("bundle.json", "context.json", "code.json", "draft.json", "draft_sealed.json", "review.json"):
         (out / stale).unlink(missing_ok=True)
-    code = {k: bundle[k] for k in ("repo", "doc_id", "pr", "base", "head_sha", "size", "kind", "requested_kind", "checkout",
+    code = {k: bundle[k] for k in ("repo", "doc_id", "pr", "base", "head_sha", "size", "kind", "scope", "requested_kind", "checkout",
                                    "commits_since_my_review", "since_patch", "files")}
     code["note"] = ("Code only. The PR's title, description, labels, branch name, comments and other reviews are sealed "
                     "until the first-pass draft is saved. Do not look them up another way.")

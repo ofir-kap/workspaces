@@ -10,7 +10,6 @@ const { chromium } = require('playwright');
   await p.evaluate(() => {
     const rv = App.store.reviews[501], f = rv.findings;
     f[0].evidence = 'handlers/change.py:42 skips expired offers before the lookup.'; f[0].origin = 'code';
-    f[0].live_on_merge = true; f[0].severity = 'should-fix';
     if (f[1]) { f[1].evidence = 'The description says nothing is written; change.py:60 saves the quote.'; f[1].origin = 'second pass'; f[1].description_mismatch = true; }
     rv.brief.scenario = { case: 'A partner asks to change seats on an expired offer.', before: 'Refused without a reason.', after: 'Refused with offer_expired.' };
     rv.description = { empty: false, summary: 'It matches the code except for one write it does not mention.', checks: [
@@ -39,7 +38,7 @@ const { chromium } = require('playwright');
   ok('others and description sit right after the findings', s.order.indexOf('s-others') === s.order.indexOf('s-findings') + 1 && s.order.indexOf('s-desc') === s.order.indexOf('s-findings') + 2, s.order.join(','));
   ok('first read is at the bottom, folded', s.firstFolded && s.order[s.order.length - 1] === 's-first', s.order.join(','));
   ok('finding shows evidence, not the ticket line', /Evidence: handlers\/change\.py:42/.test(s.finding) && !/Checked against the ticket/.test(s.finding));
-  ok('a description finding and a live-on-merge finding are tagged', s.pills.includes('Description mismatch') && s.pills.includes('Live on merge'), s.pills.join(','));
+  ok('a description finding is tagged', s.pills.includes('Description mismatch'), s.pills.join(','));
   ok('the example shows under before and after', /Example/i.test(s.what) && /Refused with offer_expired/.test(s.what));
   ok('banner and risk say how the review was made', /code read before the description/.test(s.banner) && /own reading of the code/.test(s.risk), s.banner + ' | ' + s.risk);
   await p.locator('#s-first .g-toggle').click(); await p.waitForTimeout(200);

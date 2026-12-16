@@ -75,12 +75,12 @@ are never stored: the page reads those from GitHub.
 
 ## The two passes in the stored review
 
-A review written by skill version 9 or later also carries what each pass produced:
+A review written by skill version 10 or later also carries what each pass produced:
 
 - `first_read`: `{sealed_at, reading[], changes[{what, path}], traced[], findings[{id, severity, path, line, comment,
   outcome: "kept"|"revised"|"dropped", finding, why, confirmed_in}]}`. The draft written from the code alone, sealed
   before the description was opened, and what the second pass did with each of its findings.
-- `description`: `{empty, summary, checks[{kind: "wrong"|"missing", claim, actual, where, certainty, finding}]}`.
+- `description`: `{empty, summary, checks[{kind: "wrong"|"missing"|"unverified", claim, actual, where, certainty, finding}]}`.
   Where the PR's description and the code differ.
 - `others[]` gains `resolved`, `outdated`, and for every open thread `stance` ("agree"|"disagree"|"fixed"|"unsure"),
   `note` and `finding`: the review's position on each comment someone else left.

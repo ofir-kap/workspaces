@@ -67,12 +67,13 @@ const toFinding = (st, fid, rv) => { const f = (rv.findings || []).find(x => x.i
 function descriptionPanel(rv, st) {
   const d = rv.description; if (!d || (d.empty && !(d.checks || []).length)) return null;
   const checks = d.checks || [], n = checks.length;
-  const p = panel("Description vs code", n ? n + (n === 1 ? " difference" : " differences") : "No differences found", "s-desc"), pb = el("div", "pb since");
+  const diffs = checks.filter(c => c.kind !== "unverified").length, unv = n - diffs;
+  const p = panel("Description vs code", [diffs ? diffs + (diffs === 1 ? " difference" : " differences") : "No differences found", unv ? unv + " not verifiable" : ""].filter(Boolean).join(" · "), "s-desc"), pb = el("div", "pb since");
   if (d.summary) pb.append(el("p", null, d.summary));
-  const KIND = { wrong: ["Says otherwise", "bug"], missing: ["Not mentioned", "check"] }, SURE = { likely: "Likely, not certain.", unsure: "Not sure." }, list = el("div");
+  const KIND = { wrong: ["Says otherwise", "bug"], missing: ["Not mentioned", "check"], unverified: ["Could not verify", "muted"] }, SURE = { likely: "Likely, not certain.", unsure: "Not sure." }, list = el("div");
   for (const c of checks) {
     const k = KIND[c.kind] || KIND.wrong, r = el("div", "mine"), a = el("span", "a");
-    a.append(document.createTextNode("The code: " + c.actual + (c.where ? " (" + c.where + ")" : "") + (SURE[c.certainty] ? " " + SURE[c.certainty] : "") + " "));
+    a.append(document.createTextNode((c.kind === "unverified" ? "" : "The code: ") + c.actual + (c.where ? " (" + c.where + ")" : "") + (c.kind !== "unverified" && SURE[c.certainty] ? " " + SURE[c.certainty] : "") + " "));
     const link = c.finding && toFinding(st, c.finding, rv); if (link) a.append(link);
     r.append(el("span", "pill p-" + k[1], k[0]), el("span", "q", "The description: " + c.claim), a); list.append(r);
   }
@@ -109,7 +110,6 @@ function findingEl(f, st) {
   const card = el("article", "finding"); card.id = "f-" + st.n + "-" + f.id; card.style.scrollMarginTop = "84px";
   const h = el("div", "f-h"), sev = SEV[f.severity] || SEV.nit, status = el("span", "f-status");
   h.append(el("span", "f-num", String(f.n)), el("span", "pill " + sev[1], sev[0]), el("span", "f-loc", f.general ? "Whole PR · goes in the review summary" : f.path + ":" + f.line), status);
-  if (f.live_on_merge && (f.severity === "blocker" || f.severity === "should-fix")) { const lp = el("span", "pill p-bug", "Live on merge"); lp.dataset.tip = "Takes effect as soon as the PR merges, with its flags off"; h.insertBefore(lp, status); }
   if (f.description_mismatch) h.insertBefore(el("span", "pill p-check", "Description mismatch"), status);
   if (ORIGIN[f.origin]) h.insertBefore(el("span", "pill " + ORIGIN[f.origin][1], ORIGIN[f.origin][0]), status);
   const inner = el("div", "f-in"), body = el("div"); let p = el("p", "f-text", text()); body.append(p);

@@ -12,7 +12,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-SKILL_VERSION = "9"
+SKILL_VERSION = "10"
 SEVERITIES = ("blocker", "should-fix", "nit", "question")
 VERDICTS = ("approve", "ask", "request_changes")
 GROUPS = ("core", "plumbing", "tests", "mechanical", "docs", "infra")
@@ -105,14 +105,15 @@ def second_pass(src: dict, draft: dict, sealed: dict | None, bundle: dict, by_id
         tag = f"description_check[{i}]"
         if not text_ok(c.get("claim"), 5, 300) or not text_ok(c.get("actual"), 5, 400):
             errors.append(f"{tag}: needs 'claim' (what the description says, 5-300) and 'actual' (what the code does, 5-400)")
-        if c.get("kind") not in ("wrong", "missing"):
-            errors.append(f"{tag}: kind must be 'wrong' (the code does something else) or 'missing' (a behaviour change the description does not mention)")
+        if c.get("kind") not in ("wrong", "missing", "unverified"):
+            errors.append(f"{tag}: kind must be 'wrong' (the code does something else), 'missing' (a behaviour change the description "
+                          "does not mention) or 'unverified' (a claim the code cannot settle)")
         if c.get("certainty") not in CERTAINTY:
             errors.append(f"{tag}: certainty must be one of {CERTAINTY}")
         fid = c.get("finding")
         if fid is not None and fid not in by_id:
             errors.append(f"{tag}: finding {fid!r} is not a finding id")
-        elif c.get("certainty") == "certain" and fid is None:
+        elif c.get("kind") == "wrong" and c.get("certainty") == "certain" and fid is None:
             errors.append(f"{tag}: you are certain the description and the code differ, so it must be raised: add a finding and name it here")
         if fid in by_id:
             by_id[fid]["description_mismatch"] = True
@@ -132,8 +133,8 @@ def second_pass(src: dict, draft: dict, sealed: dict | None, bundle: dict, by_id
         if cid not in wanted:
             errors.append(f"{tag}: {cid} is not the first comment of an open thread from someone else")
             continue
-        if c.get("stance") not in STANCES or not text_ok(c.get("note"), 5, 300):
-            errors.append(f"{tag}: needs a stance from {STANCES} and a note of 5-300 characters saying what you read")
+        if c.get("stance") not in STANCES or not text_ok(c.get("note"), 5, 400):
+            errors.append(f"{tag}: needs a stance from {STANCES} and a note of 5-400 characters saying what you read")
         fid = c.get("finding")
         if fid is not None and fid not in by_id:
             errors.append(f"{tag}: finding {fid!r} is not a finding id")
@@ -144,7 +145,7 @@ def second_pass(src: dict, draft: dict, sealed: dict | None, bundle: dict, by_id
                               "with duplicate_of set to this comment, and name that finding here")
         if fid in by_id and by_id[fid].get("duplicate_comment_id") in {x["id"] for x in wanted[cid]["comments"]}:
             by_id[fid].setdefault("origin", "comment")
-        stances[cid] = {"stance": c.get("stance"), "note": short(c.get("note"), 300), "finding": fid}
+        stances[cid] = {"stance": c.get("stance"), "note": short(c.get("note"), 400), "finding": fid}
     for cid, t in wanted.items():
         if cid not in stances:
             errors.append(f"comments_check: no stance on the open thread by {t['started_by']} at {t['path']}:{t['line']} (comment_id {cid})")
@@ -157,7 +158,7 @@ def verdict_for(findings: list) -> str:
     """The suggestion, worked out from the open findings alone. Every open finding counts, whoever raised it first:
     a point a bot already made is not posted again, but it still stands in the way of an approval."""
     open_ = [f for f in findings if f.get("status") != "withdrawn"]
-    if any(f["severity"] == "blocker" or (f["severity"] == "should-fix" and f.get("live_on_merge")) for f in open_):
+    if any(f["severity"] == "blocker" for f in open_):
         return "request_changes"
     if any(f["severity"] in ("should-fix", "question") for f in open_):
         return "ask"
@@ -169,8 +170,8 @@ def verdict_problems(findings: list, verdict: str | None) -> list[str]:
     want = verdict_for(findings)
     if verdict in (None, want):
         return []
-    return [f"the findings give {want}, not {verdict}: a blocker, or a should-fix that is live on merge, means request_changes; "
-            "any other should-fix or question means ask; otherwise approve. Change the findings if they are wrong, not the verdict"]
+    return [f"the findings give {want}, not {verdict}: a blocker means request_changes; a should-fix or a question means ask; "
+            "otherwise approve. Change the findings if they are wrong, not the verdict"]
 
 
 def verdict_line(findings: list, since_last: dict | None) -> str:
@@ -291,10 +292,6 @@ def main() -> None:
             errors.append(f"{tag}: severity must be one of {SEVERITIES}")
         if not text_ok(f.get("comment"), 1, 600):
             errors.append(f"{tag}: comment must be 1-600 characters")
-        live_on_merge = f.get("live_on_merge")
-        if not reuse and f.get("severity") in ("blocker", "should-fix") and not isinstance(live_on_merge, bool):
-            errors.append(f"{tag}: a {f.get('severity')} needs live_on_merge: true when it takes effect as soon as this merges "
-                          "(with every flag the PR adds left off), false when it only happens behind a flag that is off")
         evidence = f.get("evidence") or f.get("intent_check")
         if not text_ok(evidence, 10, 500):
             errors.append(f"{tag}: evidence must say what you read that shows it, 10-500 characters, with file and line")
@@ -327,7 +324,7 @@ def main() -> None:
             comment = "Nit: " + comment[:1].lower() + comment[1:]
         findings.append({"id": fid, "n": i + 1, "severity": f.get("severity"), "path": path, "line": line, "side": "RIGHT",
                          "general": general, "snippet": snippet or f.get("snippet") or [], "comment": comment,
-                         "evidence": (evidence or "").strip(), "live_on_merge": bool(live_on_merge), "duplicate_of": dup,
+                         "evidence": (evidence or "").strip(), "duplicate_of": dup,
                          "duplicate_comment_id": None if reuse else (f.get("duplicate_of") or {}).get("comment_id"),
                          "default": "drop" if dup else "keep", "status": f.get("status", "active"),
                          **({"previous_comment": f["previous_comment"]} if f.get("previous_comment") else {})})

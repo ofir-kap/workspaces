@@ -60,8 +60,6 @@ def main() -> None:
                         errors.append(f"{tag}: severity must be one of {SEVERITIES}")
                     else:
                         f["severity"] = c["severity"]
-                if isinstance(c.get("live_on_merge"), bool):
-                    f["live_on_merge"] = c["live_on_merge"]
                 applied.append({"finding": f["id"], "n": f["n"], "action": "reworded"})
         else:
             n = c.get("finding") or {}
@@ -71,8 +69,6 @@ def main() -> None:
                 errors.append(f"{tag}: the new finding needs an id that is not used yet")
             if n.get("severity") not in SEVERITIES:
                 errors.append(f"{tag}: severity must be one of {SEVERITIES}")
-            if n.get("severity") in ("blocker", "should-fix") and not isinstance(n.get("live_on_merge"), bool):
-                errors.append(f"{tag}: a {n.get('severity')} needs live_on_merge: true or false")
             evidence = n.get("evidence") or n.get("intent_check")
             if not text_ok(n.get("comment"), 1, 600) or not text_ok(evidence, 10, 500):
                 errors.append(f"{tag}: the new finding needs a comment (1-600) and evidence (10-500): what you read that shows it")
@@ -90,7 +86,7 @@ def main() -> None:
                 comment = "Nit: " + comment[:1].lower() + comment[1:]
             new = {"id": fid, "n": max([f["n"] for f in doc["findings"]] + [0]) + 1, "severity": n.get("severity"),
                    "path": path, "line": line, "side": "RIGHT", "general": general, "snippet": snippet, "comment": comment,
-                   "evidence": (evidence or "").strip(), "live_on_merge": bool(n.get("live_on_merge")), "origin": "chat", "duplicate_of": None, "default": "keep",
+                   "evidence": (evidence or "").strip(), "origin": "chat", "duplicate_of": None, "default": "keep",
                    "status": "active", "added_in_discussion": True}
             doc["findings"].append(new)
             by_id[fid] = new

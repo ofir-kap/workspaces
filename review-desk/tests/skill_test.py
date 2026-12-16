@@ -33,7 +33,7 @@ BUNDLE = {
     "state": "open", "draft": False, "merged": False, "base": "develop", "head": "ABC-1_pick", "head_sha": HEAD, "stacked_on": None,
     "jira": ["ABC-1"], "size": {"additions": 4, "deletions": 1, "files": 1}, "requested_reviewers": ["sam-r"],
     "requested_from_me_at": "2026-01-01T09:00:00Z", "my_last_review": None, "commits_since_my_review": [], "since_patch": None,
-    "kind": "review", "requested_kind": "review", "checkout": "ok",
+    "kind": "review", "scope": "full", "requested_kind": "review", "checkout": "ok",
     "files": [{"path": FILE, "status": "modified", "additions": 4, "deletions": 1, "group": "core", "patch": PATCH, "commentable": [1, 2, 3, 4, 5, 6]}],
     "reviews": [], "conversation": [], "needs_my_reply": [],
     "threads": [thread(101, "coderabbitai[bot]", False, False), thread(102, "baz-reviewer[bot]", False, True), thread(103, "jweber", False, None)],
@@ -43,7 +43,7 @@ DRAFT = {
     "changes": [{"what": "A list with no dated coupon now raises ValueError where it used to return the first coupon.", "path": FILE}],
     "traced": ["Callers of pick() in src/fares/journey.py: both pass the ticket's full coupon list and do not catch ValueError."],
     "findings": [
-        {"id": "d1", "severity": "should-fix", "live_on_merge": True, "path": FILE, "line": 4, "comment": "This raises for a ticket whose coupons are all open.",
+        {"id": "d1", "severity": "should-fix", "path": FILE, "line": 4, "comment": "This raises for a ticket whose coupons are all open.",
          "evidence": "src/fares/journey.py:40 calls pick() without a try; open coupons have departure None (models.py:12)."},
         {"id": "d2", "severity": "nit", "path": FILE, "line": 2, "comment": "The name `dated` hides that order is kept.",
          "evidence": "src/fares/pick.py:2 builds the list in input order."}],
@@ -57,15 +57,15 @@ REVIEW = {
     "recommendation": {"reason": "f1: an all-open ticket now raises and no caller handles it."},
     "map": [], "checked": ["Both callers of pick() pass the full coupon list."],
     "findings": [
-        {"id": "f1", "severity": "should-fix", "live_on_merge": True, "path": FILE, "line": 4, "comment": "This raises for a ticket whose coupons are all open.",
+        {"id": "f1", "severity": "should-fix", "path": FILE, "line": 4, "comment": "This raises for a ticket whose coupons are all open.",
          "evidence": "src/fares/journey.py:40 calls pick() without a try.", "duplicate_of": {"comment_id": 101}},
-        {"id": "f2", "severity": "should-fix", "live_on_merge": False, "path": None, "line": None, "comment": "The description says a revert is safe and that nothing else changes, but callers now get an exception.",
+        {"id": "f2", "severity": "should-fix", "path": None, "line": None, "comment": "The description says a revert is safe and that nothing else changes, but callers now get an exception.",
          "evidence": "src/fares/pick.py:4 raises ValueError; the description's 'What changed' does not mention it.", "duplicate_of": None}],
     "draft_resolution": [
         {"draft": "d1", "outcome": "kept", "finding": "f1"},
         {"draft": "d2", "outcome": "dropped", "why": "The list comprehension keeps input order, which the name does not need to say.", "confirmed_in": "src/fares/pick.py:2"}],
     "description_summary": "It describes the happy path and leaves out that an all-open ticket now raises.",
-    "description_check": [{"kind": "missing", "claim": "Nothing about tickets with no dated coupon.", "actual": "pick() raises ValueError for them.",
+    "description_check": [{"kind": "wrong", "claim": "A revert is safe and nothing else changes.", "actual": "pick() now raises ValueError for a ticket with no dated coupon.",
                            "where": "src/fares/pick.py:4", "certainty": "certain", "finding": "f2"}],
     "comments_check": [{"comment_id": 101, "stance": "agree", "note": "pick.py:4 raises and journey.py:40 does not catch it.", "finding": "f1"},
                        {"comment_id": 103, "stance": "disagree", "note": "The order is kept by the comprehension at pick.py:2."}],
@@ -89,7 +89,7 @@ def workdir(bundle: dict) -> Path:
     d = Path(tempfile.mkdtemp(prefix="rd-skill-"))
     (d / ".sealed").mkdir()
     (d / ".sealed" / "bundle.b64").write_bytes(base64.b64encode(gzip.compress(json.dumps(bundle).encode())))
-    code = {k: bundle[k] for k in ("repo", "doc_id", "pr", "base", "head_sha", "size", "kind", "requested_kind", "checkout",
+    code = {k: bundle[k] for k in ("repo", "doc_id", "pr", "base", "head_sha", "size", "kind", "scope", "requested_kind", "checkout",
                                    "commits_since_my_review", "since_patch", "files")}
     (d / "code.json").write_text(json.dumps(code))
     (d / "run.json").write_text(json.dumps({"pr": 7, "kind": "review", "status": "running", "head_sha": HEAD, "session": "session_0EXAMPLEexample01"}))
@@ -129,6 +129,10 @@ def main() -> None:
     ctx = json.loads((d / "context.json").read_text()) if (d / "context.json").exists() else {}
     check("a complete draft is sealed and the context opens", code == 0 and (d / "draft_sealed.json").exists() and (d / "bundle.json").exists()
           and [t["comment_id"] for t in ctx.get("open_threads", [])] == [101, 103] and len(ctx.get("resolved_threads", [])) == 1, out)
+    quiet = copy.deepcopy(DRAFT); quiet["changes"] = []
+    dq = workdir(BUNDLE); (dq / "draft.json").write_text(json.dumps(quiet))
+    code, out = run("open_context.py", dq)
+    check("a draft that found no behaviour change is accepted", code == 0, out)
     changed = copy.deepcopy(DRAFT); changed["findings"] = []
     (d / "draft.json").write_text(json.dumps(changed)); run("open_context.py", d)
     check("the sealed draft cannot be rewritten afterwards", len(json.loads((d / "draft_sealed.json").read_text())["draft"]["findings"]) == 2)
@@ -149,8 +153,8 @@ def main() -> None:
           [(o.get("stance"), o.get("resolved")) for o in doc.get("others", [])] == [("agree", False), (None, True), ("disagree", None)])
     check("document: where each finding came from, and which one is a description difference",
           [(f.get("origin"), bool(f.get("description_mismatch"))) for f in doc.get("findings", [])] == [("code", False), ("second pass", True)])
-    check("document: the suggestion is worked out: a should-fix that is live on merge means request changes",
-          (doc.get("recommendation") or {}).get("verdict") == "request_changes", str(doc.get("recommendation")))
+    check("document: the suggestion is worked out: an open should-fix means ask",
+          (doc.get("recommendation") or {}).get("verdict") == "ask", str(doc.get("recommendation")))
     check("document: summary line counts the already-raised finding", doc.get("verdict_line") == "2 things to check (1 already raised)", str(doc.get("verdict_line")))
     check("document: scenario and session carried", (doc.get("brief") or {}).get("scenario", {}).get("case") and doc.get("session"))
 
@@ -161,9 +165,8 @@ def main() -> None:
         c, o = run("finalize.py", d2)
         check("a review without a sealed draft is refused", c != 0 and "draft_sealed.json is missing" in o, o)
     no_seal()
-    finalize_with(lambda r: r["recommendation"].update(verdict="approve"), "the findings give request_changes, not approve", "a written verdict that does not follow from the findings is refused")
-    finalize_with(lambda r: r["recommendation"].update(verdict="request_changes"), None, "a written verdict that matches is accepted")
-    finalize_with(lambda r: r["findings"][0].pop("live_on_merge"), "needs live_on_merge", "a should-fix must say whether it is live on merge")
+    finalize_with(lambda r: r["recommendation"].update(verdict="approve"), "the findings give ask, not approve", "a written verdict that does not follow from the findings is refused")
+    finalize_with(lambda r: r["recommendation"].update(verdict="ask"), None, "a written verdict that matches is accepted")
 
     def verdict_when(change, want: str, name: str) -> None:
         d3 = workdir(BUNDLE)
@@ -173,7 +176,7 @@ def main() -> None:
         c, o = run("finalize.py", d3)
         got = json.loads((d3 / "out" / "review_doc.json").read_text())["recommendation"]["verdict"] if c == 0 else o
         check(name, got == want, str(got))
-    verdict_when(lambda r: r["findings"][0].update(live_on_merge=False), "ask", "should-fix findings behind a flag give ask")
+    verdict_when(lambda r: r["findings"][0].update(severity="question"), "ask", "a should-fix and a question give ask")
 
     def only_nits(r: dict) -> None:
         for f in r["findings"]:
@@ -184,6 +187,8 @@ def main() -> None:
     finalize_with(lambda r: r["draft_resolution"][1].pop("confirmed_in"), "The description saying so is not enough", "dropping a draft finding needs the code that shows it was wrong")
     finalize_with(lambda r: r["description_check"][0].update(finding=None), "you are certain the description and the code differ", "a certain description mismatch must be a finding")
     finalize_with(lambda r: r["description_check"][0].update(certainty="likely", finding=None), None, "an uncertain mismatch may stay unraised")
+    finalize_with(lambda r: r["description_check"].append({"kind": "missing", "claim": "No mention of the new exception.", "actual": "pick() raises.", "where": "pick.py:4", "certainty": "certain", "finding": None}), None, "a harmless omission is listed without being raised")
+    finalize_with(lambda r: r["description_check"].append({"kind": "unverified", "claim": "The flag is on for one customer.", "actual": "Flag state is not in the repository.", "certainty": "unsure", "finding": None}), None, "a claim the code cannot settle is listed as unverified")
     finalize_with(lambda r: r.pop("description_summary"), "description_summary", "the description must be summed up when there is one")
     finalize_with(lambda r: r["comments_check"].pop(1), "no stance on the open thread by jweber", "every open thread needs a stance")
     finalize_with(lambda r: r["findings"][0].update(duplicate_of=None), "you agree and the thread is still open", "agreeing with an open comment means it is a finding")
@@ -200,12 +205,12 @@ def main() -> None:
     (d / "prev" / "reviews" / "7.json").write_text((d / "out" / "review_doc.json").read_text())
     (d / "answer.json").write_text(json.dumps({"changes": [{"action": "withdraw", "finding": "f1"}]}))
     code, out = run("answer.py", d)
-    check("chat: withdrawing the deciding finding asks for a new reason", code != 0 and "changes from request_changes to ask" in out, out)
-    (d / "answer.json").write_text(json.dumps({"changes": [{"action": "withdraw", "finding": "f1"}], "recommendation": {"reason": "f2: the description is still wrong about the exception."}}))
-    code, out = run("answer.py", d)
     after = json.loads((d / "out" / "review_doc.json").read_text()) if code == 0 else {}
-    check("chat: the suggestion follows the remaining findings", code == 0 and after["recommendation"]["verdict"] == "ask" and after["findings"][0]["status"] == "withdrawn", out)
-    (d / "answer.json").write_text(json.dumps({"changes": [{"action": "add", "finding": {"id": "f9", "severity": "blocker", "live_on_merge": True, "path": FILE, "line": 6,
+    check("chat: withdrawing one of two should-fix findings keeps the suggestion and its reason", code == 0 and after["recommendation"]["verdict"] == "ask" and after["findings"][0]["status"] == "withdrawn", out)
+    (d / "answer.json").write_text(json.dumps({"changes": [{"action": "withdraw", "finding": "f1"}, {"action": "withdraw", "finding": "f2"}]}))
+    code, out = run("answer.py", d)
+    check("chat: withdrawing every open finding asks for a new reason", code != 0 and "changes from ask to approve" in out, out)
+    (d / "answer.json").write_text(json.dumps({"changes": [{"action": "add", "finding": {"id": "f9", "severity": "blocker", "path": FILE, "line": 6,
                                                 "comment": "Returns the wrong coupon.", "evidence": "src/fares/pick.py:6 returns dated[0] after the filter."}}],
                                               "recommendation": {"reason": "f9 is a blocker."}}))
     code, out = run("answer.py", d)
