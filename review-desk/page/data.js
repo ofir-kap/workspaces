@@ -283,13 +283,15 @@ function reviewState(rec) {
   return { state: "none" };
 }
 /* What the prepared review suggests doing. Older stored reviews carry no recommendation, so it is derived from their findings. */
-const SUGGEST = { approve: ["Approve", "ok"], ask: ["Ask questions", "purple"], request_changes: ["Request changes", "bug"] };
+/* "No blocking findings" is what a review can honestly say when it found nothing that holds the PR: it read the code, it did not run it.
+   Reviews stored before skill version 11 said "approve" for the same thing. */
+const SUGGEST = { no_blocking_findings: ["No blocking findings", "muted"], approve: ["No blocking findings", "muted"], ask: ["Ask questions", "purple"], request_changes: ["Request changes", "bug"] };
 function suggestionOf(rv) {
   if (!rv) return null;
   const r = rv.recommendation;
   if (r && SUGGEST[r.verdict]) return { verdict: r.verdict, label: SUGGEST[r.verdict][0], tone: SUGGEST[r.verdict][1], reason: r.reason || "" };
   const live = (rv.findings || []).filter(f => f.status !== "withdrawn" && !f.duplicate_of), has = s => live.some(f => f.severity === s);
-  const verdict = has("blocker") ? "request_changes" : has("question") || has("should-fix") ? "ask" : "approve";
+  const verdict = has("blocker") ? "request_changes" : has("question") || has("should-fix") ? "ask" : "no_blocking_findings";
   return { verdict, label: SUGGEST[verdict][0], tone: SUGGEST[verdict][1], reason: "" };
 }
 function activeFindings(rv) { return (rv.findings || []).filter(f => f.status !== "withdrawn"); }

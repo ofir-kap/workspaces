@@ -1,0 +1,22 @@
+{
+  "main_repo": "wenrixai/wenrix",
+  "trunk_branches": ["develop", "main", "master"],
+  "convention_files": ["AGENTS.md", "CLAUDE.md"],
+  "bot_login": "(\\[bot\\]|-bot)$",
+  "bot_comment_marks": ["^\\s*<!--\\s*[\\w-]*bot[\\w-]*", "\\*\\*[\\w-]*bot \\(AI"],
+  "bot_comment_limit": 1500,
+  "description_bot_marks": ["<!--[^>]*(auto-generated|coderabbit|baz-|\\b[\\w-]*bot\\b)[^>]*-->", "^#+\\s*Summary by \\w+"],
+  "description_sections": {
+    "what changed": "what_changed",
+    "what the reviewer should notice": "reviewer_should_notice",
+    "reversibility": "reversibility",
+    "how to verify in production": "how_to_verify"
+  },
+  "file_groups": [
+    ["tests", "(^|/)tests/|(^|/)test_[^/]*$|(^|/)conftest\\.py$"],
+    ["docs", "\\.(md|rst)$|^src/docs/"],
+    ["mechanical", "(\\.lock|baseline\\.json|\\.snap)$|/resources/"],
+    ["infra", "^(manifests|environment|\\.github)/"]
+  ],
+  "thread_state_endpoint": "repos/{repo}/pulls/{pr}/ccr/review_threads"
+}

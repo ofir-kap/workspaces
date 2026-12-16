@@ -35,7 +35,9 @@ Every path in this guide is relative to the `review-desk/` folder of the reposit
 
    `triggerId` is filled in at step 4.
 
-3. **Upload the skill. You.** Zip the folder `skill/review-desk` so that the archive contains
+3. **Upload the skill. You.** First set `skill/review-desk/config.json` for your organisation: the
+   main repository, trunk branch names, the names of your repository's rule files, which logins
+   are bots and how paths are grouped. Then zip the folder `skill/review-desk` so that the archive contains
    `review-desk/SKILL.md`, name the file `review-desk.skill`, and upload it as a personal skill in
    claude.ai. Claude can build the file for you:
 

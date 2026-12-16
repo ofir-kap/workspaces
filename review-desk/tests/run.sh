@@ -8,6 +8,7 @@ P="$T/../page"
 mkdir -p "$T/site" "$T/out"
 # The reviewer skill's scripts first: the two-pass order and each rule, on a made-up PR.
 python3 "$T/skill_test.py"
+python3 "$T/collect_test.py"
 cp "$P"/*.js "$P/config.json" "$T/mock.js" "$T/site/"
 # The artifact publisher wraps index.html in a document like this one; the stand-in runtime is loaded first.
 { printf '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%%}[hidden]:not([hidden=until-found i]){display:none!important}</style><script src="mock.js"></script></head><body>\n'; cat "$P/index.html"; printf '</body></html>'; } > "$T/site/index.html"
