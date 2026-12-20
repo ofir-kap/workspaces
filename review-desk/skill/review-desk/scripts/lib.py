@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-SKILL_VERSION = "11"
+SKILL_VERSION = "12"
 SEVERITIES = ("blocker", "should-fix", "question", "nit")
 # How much a finding weighs in the suggestion. A change from a higher to a lower number is a removal and has to be shown.
 WEIGHT = {"blocker": 3, "should-fix": 2, "question": 2, "nit": 1}

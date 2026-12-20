@@ -37,7 +37,8 @@ module or product. Do not review existing behaviour that the diff does not touch
 same way existing code already does, do not drop it and do not list it under things that are fine.
 Put it in `known_risks`, with the line in this PR that carries it (`here`) and the line of existing
 code that carries the same risk (`precedent`). It is a finding at its normal severity when you
-cannot name a precedent, or when this PR handles the risk differently from it.
+cannot name a precedent, or when this PR handles the risk differently from it. A patch in a test is
+the exception: it is always a finding (see "Patches in tests").
 
 **What a library or a platform does comes from the checkout.** A claim about the behaviour of a
 dependency, a language version or an external API has to rest on the code, the lockfile or the
@@ -82,7 +83,7 @@ an empty findings list can be trusted.
     data in logs, events or errors; a check on who may do something that is missing or weakened.
 12. **Tests.** Do the tests run the changed behaviour, or a stand-in for it? Which changed
     behaviours and failure paths that matter have no test? Do not report a missing test for every
-    case you can think of.
+    case you can think of. For patches in tests, see "Patches in tests" below.
 13. **Design, size and the repository's own rules.** `code.json` lists the rule files that apply
     to the changed paths in `conventions`; read their copies under `conventions/`. They are the
     rules as they stand on the base branch; where two disagree, the one nearest the changed file
@@ -96,6 +97,32 @@ an empty findings list can be trusted.
 14. **Cost.** Work repeated inside a loop, repeated calls to an external system or the database,
     something that grows with input size where it did not before.
 15. **Docs and comments.** Text in the diff that no longer matches the behaviour.
+
+### Patches in tests
+
+The reviewer prefers tests that do not patch. A test this PR adds or changes patches when it
+replaces a function, a method, an attribute or a module while the test runs: in Python
+`unittest.mock.patch`, `patch.object`, `patch.dict`, `mocker.patch` and `monkeypatch.setattr` /
+`setitem` / `setenv`, and whatever does the same in another language. Handing a fake or a mock to
+the code through its own constructor, arguments or fixtures is not patching.
+
+For every such test, look for a way to test the same behaviour without the patch, by running the
+full flow: call the public entry point the behaviour is reached through (the handler, the service
+method, the command), let the real code in between run, and replace only what lies outside the
+process (a network call, the database, the clock) with something passed in. Read the code under
+test to find that entry point and what it accepts, then say it in the comment: which call to
+make, what to pass in place of the patched name, and what to assert on. A comment that only says
+"avoid patching" is not enough. If you looked and found no way without changing the code under
+test, say what small change to that code would allow it (for example, taking the client as an
+argument).
+
+- **Always a `nit`.** Never higher, whatever the patch replaces. If the patch means a behaviour
+  this PR changes is never run by any test, that is a separate finding under item 12, rated by
+  the Severity rules.
+- **Always a finding, never a known risk.** It is reported even when the repository's other tests
+  patch in the same way, and even when a rule file allows it.
+- **One finding per test file**, on the first patch the PR adds there, naming the other tests in
+  the file it applies to. Patches on lines the PR does not touch are not reported.
 
 ### Severity
 
@@ -115,6 +142,8 @@ One thing lowers a level by one step: the harm needs a person to take an excepti
 release, such as reverting this change or making a manual mistake. Name the action in `evidence`.
 Old and new code running side by side during a deploy, a retry, a restart and a flag being switched
 are normal operation and lower nothing.
+
+The one fixed level is in "Patches in tests": that finding is always a `nit`.
 
 Nothing else moves a level: not that it is unlikely to be noticed, not that it sits behind a flag
 (say in the comment that it does), and not a wish to make a point. When the consequence depends on

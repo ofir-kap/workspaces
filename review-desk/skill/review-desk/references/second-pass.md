@@ -137,6 +137,11 @@ case, with what happened before and what happens now.
 you would do instead. No preamble, no praise. Only a nit may be phrased as a request for a
 follow-up ticket; anything rated higher asks for the change in this PR.
 
+**A finding about a patch in a test stays a `nit`.** The first pass reports patches in tests with a
+way to test the full flow instead ("Patches in tests" in `first-pass.md`). Keep it a nit in this
+pass too: do not raise it, and do not drop it because other tests in the repository patch the same
+way. If a comment by someone else asks for the same, the finding is its duplicate as usual.
+
 **Reply drafts** answer the person directly and briefly: agree and say what happens next, or
 disagree with the one fact that decides it. Check their claim against the code first. Do not ask
 for code changes in a reply unless the reviewer already did.
