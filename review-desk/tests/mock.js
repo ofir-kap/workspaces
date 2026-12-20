@@ -60,8 +60,11 @@
       const n = input.pullNumber || input.issue_number;
       if (name === "pull_request_read") {
         if (CASE === "full" && n === 504 && input.method === "get_reviews" && !window.__allow504) throw { code: "server_unavailable", message: "upstream timeout", retryable: true };
-        if (input.method === "get") return prs[n];
-        if (input.method === "get_reviews") return (reviews[n] || []).concat(pending[n] ? [{ id: 1, state: "PENDING", user: U(ME), commit_id: prs[n].head.sha, submitted_at: null }] : []);
+        /* __slow: every read takes this long. __lag: this PR is still served as it was before the reviewer's last review. */
+        if (window.__slow) await new Promise(r => setTimeout(r, window.__slow));
+        const lag = window.__lag === n;
+        if (input.method === "get") return lag ? Object.assign({}, prs[n], { requested_reviewers: [...new Set(prs[n].requested_reviewers.concat([ME]))] }) : prs[n];
+        if (input.method === "get_reviews") return (reviews[n] || []).filter(r => !(lag && r.just_posted)).concat(pending[n] ? [{ id: 1, state: "PENDING", user: U(ME), commit_id: prs[n].head.sha, submitted_at: null }] : []);
         if (input.method === "get_review_comments") return { review_threads: threads[n] || [], totalCount: (threads[n] || []).length, pageInfo: { hasNextPage: false } };
         if (input.method === "get_comments") return comments[n] || [];
         if (input.method === "get_check_runs") return checks(n);
@@ -70,7 +73,10 @@
       if (name === "pull_request_review_write") {
         if (input.method === "create") { pending[n] = []; return "pending pull request created"; }
         if (input.method === "delete_pending") { delete pending[n]; return "pending pull request review successfully deleted"; }
-        if (input.method === "submit_pending") { reviews[n] = (reviews[n] || []).concat([RVW(ME, input.event === "APPROVE" ? "APPROVED" : input.event === "REQUEST_CHANGES" ? "CHANGES_REQUESTED" : "COMMENTED", 0, prs[n].head.sha)]); prs[n].requested_reviewers = prs[n].requested_reviewers.filter(x => x !== ME); delete pending[n]; return "pending pull request review successfully submitted"; }
+        if (input.method === "submit_pending") { reviews[n] = (reviews[n] || []).concat([RVW(ME, input.event === "APPROVE" ? "APPROVED" : input.event === "REQUEST_CHANGES" ? "CHANGES_REQUESTED" : "COMMENTED", 0, prs[n].head.sha)].map(r => Object.assign(r, { just_posted: true })));
+          /* __pushAfter: the author pushes a commit right after the review lands. */
+          if (window.__pushAfter === n) { const old = prs[n].head.sha; commits[n] = [{ sha: old }, { sha: old + "b" }]; prs[n] = Object.assign({}, prs[n], { head: Object.assign({}, prs[n].head, { sha: old + "b" }) }); }
+          prs[n].requested_reviewers = prs[n].requested_reviewers.filter(x => x !== ME); delete pending[n]; return "pending pull request review successfully submitted"; }
         if (input.method === "resolve_thread") { for (const k in threads) for (const t of threads[k]) if (t.id === input.threadId) t.is_resolved = true; return "resolved"; }
       }
       if (name === "add_comment_to_pending_review") { pending[n].push(input); return "pull request review comment successfully added to pending review"; }

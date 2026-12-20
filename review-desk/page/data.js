@@ -170,7 +170,7 @@ async function refresh(force) {
     const reqSet = inSet("req"), menSet = inSet("men"), prev = new Map(App.open.map(r => [r.n, r])), out = [];
     const tasks = [...items.values()].map(it => async () => {
       const p = prev.get(it.n), wantComments = menSet.has(it.n);
-      const fresh = p && !p.err && !p.partial && p.updated_at === it.updated_at && p.ci !== "running" && !!p.hadComments === wantComments;
+      const fresh = p && !p.err && !p.partial && !p.optimistic && p.updated_at === it.updated_at && p.ci !== "running" && !!p.hadComments === wantComments;
       if (fresh && !force) { out.push(p); return; }
       /* One failed read is retried once after a pause, when the connector says a retry may work. Writes are never retried. */
       try { out.push(await loadDetail(it, wantComments)); }
@@ -190,7 +190,7 @@ async function refresh(force) {
       const s = App.store.prs[r.n] || {};
       if (s.title !== r.title || s.author !== r.author || s.url !== r.url || !!s.draft !== !!r.draft) patchPrState(r.n, { title: r.title, author: r.author, url: r.url, draft: !!r.draft }).catch(() => {});
     }
-    App.open = out.sort(byNewest);
+    App.open = out.map(settle).sort(byNewest);
     const doneSet = new Set();
     App.closed = [];
     for (const it of found.mw) { doneSet.add(it.n); App.closed.push(Object.assign({ kind: "mw" }, it)); }
@@ -216,10 +216,73 @@ function writeDiag() {
   saveDoc("diag/last", { at: new Date().toISOString(), counts, open: (App.open || []).slice(0, 30).map(flat), closed: (App.closed || []).length, errors, storeErr: brief(App.storeErr) }).catch(() => {});
 }
 async function refreshOne(n) {
-  const i = App.open.findIndex(r => sameKey(r.n, n)); if (i < 0 || !App.mcp) return;
-  const cur = App.open[i];
-  try { App.open[i] = await loadDetail({ n, updated_at: null }, !!cur.hadComments); saveCache(); } catch (e) { App.open[i] = Object.assign({}, cur, { err: errOf(e) }); }
+  const at = () => App.open.findIndex(r => sameKey(r.n, n));
+  const cur = App.open[at()]; if (!cur || !App.mcp) return;
+  let rec = null, failed = null;
+  try { rec = settle(await loadDetail({ n: cur.n, updated_at: null }, !!cur.hadComments)); } catch (e) { failed = errOf(e); }
+  /* The list may have been replaced by a full refresh while this one PR was being read, so it is looked up again. */
+  const i = at(); if (i < 0) return;
+  App.open[i] = rec || Object.assign({}, App.open[i], { err: failed });
+  if (rec) saveCache();
   emit("data");
+}
+
+/* ---------- showing a posted review before GitHub confirms it ---------- */
+/* When a review is posted from this page, its card moves at once to where GitHub is expected to put it, and GitHub is then
+   read again. GitHub can trail by a few seconds, and a refresh that began before the post still carries the old state, so
+   for two minutes anything read that does not show the new review yet is treated as old: the expected state (or GitHub's
+   own newer answer, once there is one) stays on top of it. As soon as GitHub shows the review, GitHub decides where the
+   card is; if that is not where it was put, a short note says where it went. */
+const EXPECT_MS = 120000;
+App.expect = {};
+function expectedRec(rec, x) {
+  const decisive = s => s === "APPROVED" || s === "CHANGES_REQUESTED";
+  const now = x.event === "APPROVE" ? "APPROVED" : x.event === "REQUEST_CHANGES" ? "CHANGES_REQUESTED" : "COMMENTED";
+  const stands = !decisive(now) && x.was && decisive(x.was.state) ? x.was : null;   // a plain comment leaves an earlier approval or change request standing
+  const mine = { state: stands ? stands.state : now, at: x.at, commit: x.sha, decided_at: stands ? stands.decided_at : x.at };
+  const me = botName(App.cfg.me), mark = mine.state === "APPROVED" ? "ok" : mine.state === "CHANGES_REQUESTED" ? "no" : "cm";
+  const humans = (rec.humans || []).filter(h => String(h[0]).toLowerCase() !== String(me).toLowerCase()).concat([[me, mark]]);
+  return Object.assign({}, rec, { mine, humans, requested: false, hasPending: false, newCommits: rec.sha && x.sha && rec.sha !== x.sha ? -1 : 0, optimistic: true });
+}
+const placeOf = v => { const c = COLS.find(c => c[0] === v.group); return c ? c[1] + (v.reason ? " (" + v.reason + ")" : "") : null; };
+/* Every record on its way into the list passes through here. */
+function settle(rec) {
+  const k = rec && String(rec.n), x = k && App.expect[k];
+  if (!x || rec.err || rec.partial) return rec;
+  const expired = Date.now() - x.t > EXPECT_MS;
+  if (expired) delete App.expect[k];
+  /* rec.optimistic marks the expected state itself, carried over from the list rather than read from GitHub. */
+  const shows = !rec.optimistic && (rec.state !== "open" || !!(rec.mine && rec.mine.at !== (x.was && x.was.at)));
+  if (shows) {
+    if (!x.confirmed) {
+      const v = view(rec);
+      if (v.group !== x.group) toast(prLabel(rec.n) + (placeOf(v) ? " is under " + placeOf(v) + "." : " is no longer open."));
+    }
+    x.confirmed = rec;
+    return rec;
+  }
+  if (x.confirmed) return expired && !rec.optimistic ? rec : x.confirmed;
+  if (rec.optimistic) return rec;
+  if (!expired) return expectedRec(rec, x);
+  toast(prLabel(rec.n) + ": GitHub does not show your review yet, so the card is where GitHub puts it.");
+  return rec;
+}
+function expectReview(n, event, at) {
+  const i = App.open.findIndex(r => sameKey(r.n, n)); if (i < 0) return;
+  const cur = App.open[i], before = App.expect[String(cur.n)];
+  const x = App.expect[String(cur.n)] = { event, at, t: Date.now(), sha: cur.sha, was: (cur.optimistic ? before && before.was : cur.mine) || null, group: null, confirmed: null };
+  App.open[i] = expectedRec(cur, x); x.group = view(App.open[i]).group;
+  saveCache(); emit("data");
+  verifyExpected(cur.n);
+}
+/* Reads the PR again until GitHub shows the review, and one last time after the two minutes, when GitHub decides either way. */
+async function verifyExpected(n) {
+  const k = String(n), x = App.expect[k];
+  for (const wait of [0, 3000, 8000, 20000, 45000, 50000]) {
+    if (wait) await sleep(wait);
+    if (App.expect[k] !== x || x.confirmed) return;
+    await refreshOne(n);
+  }
 }
 
 /* ---------- Jira: the area tag and the ticket link ---------- */

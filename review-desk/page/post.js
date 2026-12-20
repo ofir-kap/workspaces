@@ -88,6 +88,8 @@ function openReviewPreview(job) {
       } catch (e) { st.failed = { phase: st.phase, err: errOf(e) }; }
       st.running = false;
       if (st.failed) { progress(); return; }
+      /* The card moves to its new column now; GitHub is read again behind it (see expectReview). */
+      expectReview(n, job.event, new Date().toISOString());
       /* The review is on GitHub. Telling the author on Slack comes after, and cannot fail the review. */
       const tell = dm && dm.get(); let slack = null;
       if (tell) { h.replaceChildren(el("h4", null, "Posted"), el("p", null, "Telling " + tell.person.name + " on Slack…")); slack = await Slack.send(tell.person, tell.text); }

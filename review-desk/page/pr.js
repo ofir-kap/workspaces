@@ -186,6 +186,8 @@ function replyPanel(st, r, draft) {
       ta.disabled = true; sendB.disabled = true; if (resB) resB.disabled = true;
       status.textContent = "Posted" + (res.resolved ? " and resolved" : "") + " at " + hm(new Date()) + ".";
       d.replies[r.id] = { text, posted_at: new Date().toISOString() };
+      /* The queue reads the stored decisions, so it is told now and not when the save comes back: the card moves at once. */
+      App.store.decisions[rec.n] = JSON.parse(JSON.stringify(d)); emit("store:decisions");
       try { await Dec.saveNow(rec.n); } catch (e) { toast("Posted, but the page couldn't record it: " + errOf(e).message); }
       refreshOne(rec.n);
     } });
@@ -385,7 +387,7 @@ function renderPR(n) {
         const k = all.filter(x => !x.general), general = all.filter(x => x.general).map(x => x.text);
         openReviewPreview({ rec, event: dec.verdict, summary: sum.value, kept: k, general, dropped: st.findings.length - all.length, stale, onDone: async res => {
           dec.posted = res; try { await Dec.saveNow(rec.n); } catch (e) { toast("Posted, but the page couldn't record it: " + errOf(e).message); }
-          showSent(); toast("Posted to GitHub." + (res.slack ? res.slack.ok ? " " + res.slack.name + " was told on Slack." : " The Slack DM was not sent." : "")); refreshOne(rec.n);
+          showSent(); toast("Posted to GitHub." + (res.slack ? res.slack.ok ? " " + res.slack.name + " was told on Slack." : " The Slack DM was not sent." : ""));
         } });
       });
       inner.replaceChildren(seg, sum, sug, keptEl, hint, prev);
