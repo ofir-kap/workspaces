@@ -12,7 +12,8 @@ const locOf = f => f.path + ":" + (f.start_line && f.start_line < f.line ? f.sta
 function openReviewPreview(job) {
   const rec = job.rec, n = rec.n, label = EVENTS[job.event], kept = job.kept, general = job.general || [];
   const summary = [job.summary.trim(), general.map(t => "- " + t.replace(/\s*\n+\s*/g, " ")).join("\n")].filter(Boolean).join("\n\n");
-  const needsSummary = job.event === "REQUEST_CHANGES" || (job.event === "COMMENT" && !kept.length);
+  /* A review with nothing in it cannot be posted. Inline comments are enough on their own, for "Request changes" too. */
+  const needsSummary = job.event !== "APPROVE" && !kept.length;
   const st = { phase: "check", i: 0, existing: false, createdByUs: false, failed: null, running: false };
   const dm = Slack.section(rec, job.event, kept.length + general.length);
 
@@ -21,7 +22,7 @@ function openReviewPreview(job) {
     function preview() {
       h.replaceChildren(el("h4", null, "This is exactly what will be posted"), el("p", null, prLabel(n) + " · as " + App.cfg.me + " · " + label + " · " + kept.length + (kept.length === 1 ? " inline comment" : " inline comments") + (general.length ? " · " + general.length + (general.length === 1 ? " point" : " points") + " in the summary" : "")));
       b.replaceChildren(pvBox("Review summary · " + label, summary || "(no summary)"));
-      if (needsSummary && !summary) b.append(el("div", "notice warn", "GitHub needs a summary for this verdict. Add one before posting."));
+      if (needsSummary && !summary) b.append(el("div", "notice warn", "This review has no inline comments, so it needs a summary. Add one before posting."));
       if (rec.hasPending) b.append(el("div", "notice warn", "You already have an unsent draft review on this PR. These comments will be added to it, and the whole draft, including what is already in it, will be submitted."));
       if (job.stale) b.append(el("div", "notice warn", "The review was prepared for an earlier commit. A comment on a line that has since moved out of the diff will be refused by GitHub."));
       for (const k of kept) b.append(pvBox(locOf(k), k.text));
