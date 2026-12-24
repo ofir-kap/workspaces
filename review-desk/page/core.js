@@ -55,6 +55,8 @@ const byNewest = (a, b) => (typeof b.n === "number" ? b.n : -1) - (typeof a.n ==
 const isMe = login => !!login && login.toLowerCase() === App.cfg.me.toLowerCase();
 const isBot = login => { const l = String(login || ""); return /\[bot\]$|-bot$/i.test(l) || App.cfg.bots.includes(l.replace(/\[bot\]$/i, "").toLowerCase()); };
 const botName = login => String(login || "").replace(/\[bot\]$/i, "");
+/* GitHub, or the connector in front of it, refusing because too many requests came in a short time. Such a request was not carried out. */
+const isRateLimit = e => !!e && (e.code === "rate_limited" || /\b429\b|too many requests|rate limit/i.test(String(e.message || "")));
 const errOf = e => ({ code: (e && e.code) || "upstream_error", message: String((e && e.message) || e || "").slice(0, 300), retryable: !!(e && e.retryable), server: e && e.server });
 
 /* What to tell the reader for each connector failure. One line each, with the fix when there is one. */
@@ -69,7 +71,7 @@ function errorCopy(err, connector) {
     case "rate_limited": return c + " is rate limited right now. The page will try again on the next refresh.";
     case "server_unavailable": return c + " did not answer. Showing the last loaded data.";
     case "capability_disabled": case "capability_removed": return "Connectors are not available in this view. Open the page in claude.ai.";
-    case "tool_error": return /rate limit/i.test(err.message) ? c + " is rate limited right now. Showing the last loaded data." : c + " reported: " + cut(err.message, 160);
+    case "tool_error": return isRateLimit(err) ? c + " is rate limited right now. Showing the last loaded data." : c + " reported: " + cut(err.message, 160);
     default: return c + " failed: " + cut(err.message, 160);
   }
 }

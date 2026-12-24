@@ -44,9 +44,9 @@
   let pending = {};   // n -> [comments] while a draft exists
 
   async function tool(server, name, input) {
-    window.__calls.push({ server, tool: name, input });
+    window.__calls.push({ server, tool: name, input, t: Date.now() });
     const f = window.__fail;
-    if (f && f.tool === name && (!f.method || f.method === input.method)) { f.seen = (f.seen || 0) + 1; if (f.seen === (f.nth || 1)) { if (f.once !== false) window.__fail = null; throw { code: f.code || "tool_error", message: f.message || "Validation Failed: line must be part of the diff", retryable: false }; } }
+    if (f && f.tool === name && (!f.method || f.method === input.method)) { f.seen = (f.seen || 0) + 1; if (f.always || f.seen === (f.nth || 1)) { if (f.once !== false) window.__fail = null; throw { code: f.code || "tool_error", message: f.message || "Validation Failed: line must be part of the diff", retryable: false }; } }
     if (CASE === "denied" && server === "GitHub") throw { code: "needs_reauth", message: "token expired", server: "GitHub" };
     if (server === "GitHub") {
       if (name === "get_me") return { login: ME };

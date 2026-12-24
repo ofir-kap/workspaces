@@ -4,7 +4,11 @@
 const CACHE_KEY = "rd-cache-v1", JIRA_CACHE = "rd-jira-v1";
 const AUTHZ = ["needs_reauth", "server_not_connected", "server_not_found", "selection_required", "not_in_manifest", "blocked_by_policy", "not_granted", "consent_required", "capability_disabled", "capability_removed"];
 const call = async (server, tool, input) => (await App.mcp.callTool(server, tool, input, { cache: false })).payload;
-const gh = (tool, input) => call(App.cfg.connectors.github, tool, input);
+/* When a request is refused for coming too fast, the page's own background reads stop for a minute, and they also stop
+   while a review is being posted: what the reader is doing must not be refused because of reads nobody is waiting for. */
+App.posting = 0; App.quietUntil = 0;
+const gh = async (tool, input) => { try { return await call(App.cfg.connectors.github, tool, input); } catch (e) { if (isRateLimit(e)) App.quietUntil = Date.now() + 60000; throw e; } };
+const ghQuiet = () => App.posting > 0 || App.quietUntil > Date.now();
 const prRead = (method, n, extra) => gh("pull_request_read", Object.assign({ method, pullNumber: prNum(n) }, repoArgs(n), extra || {}));
 const asList = (p, key) => Array.isArray(p) ? p : (p && Array.isArray(p[key]) ? p[key] : []);
 const loginOf = u => typeof u === "string" ? u : (u && u.login) || "";
@@ -123,7 +127,7 @@ async function liveRequested() {
    The same PR does not set off a second refresh for ten minutes, so a PR that cannot be loaded never causes a loop. */
 let quickBusy = false; const quickSeen = {};
 async function quickCheck() {
-  if (quickBusy || App.loading || !App.mcp || !App.cfg.repo || !App.loadedOnce || App.errors.github) return;
+  if (quickBusy || App.loading || !App.mcp || !App.cfg.repo || !App.loadedOnce || App.errors.github || ghQuiet()) return;
   quickBusy = true;
   try {
     const waiting = new Set(App.open.filter(r => r.requested).map(r => String(r.n))), now = Date.now();
@@ -135,7 +139,7 @@ async function quickCheck() {
 }
 
 async function refresh(force) {
-  if (!App.mcp || App.loading || !App.cfg.repo) return;
+  if (!App.mcp || App.loading || !App.cfg.repo || App.posting > 0 || (!force && ghQuiet())) return;
   App.loading = true; document.body.classList.add("refreshing"); emit("loading");
   try {
     const me = App.cfg.me, since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
@@ -172,11 +176,13 @@ async function refresh(force) {
       const p = prev.get(it.n), wantComments = menSet.has(it.n);
       const fresh = p && !p.err && !p.partial && !p.optimistic && p.updated_at === it.updated_at && p.ci !== "running" && !!p.hadComments === wantComments;
       if (fresh && !force) { out.push(p); return; }
+      /* Once a read in this refresh was refused for coming too fast, the rest keep what is already known. */
+      if (p && App.quietUntil > Date.now()) { out.push(p); return; }
       /* One failed read is retried once after a pause, when the connector says a retry may work. Writes are never retried. */
       try { out.push(await loadDetail(it, wantComments)); }
       catch (e) {
         let err = errOf(e), rec = null;
-        if (err.retryable || err.code === "server_unavailable" || /rate limit/i.test(err.message)) {
+        if (!isRateLimit(err) && (err.retryable || err.code === "server_unavailable")) {
           await sleep(1500 + Math.random() * 1500);
           try { rec = await loadDetail(it, wantComments); } catch (e2) { err = errOf(e2); }
         }
@@ -275,13 +281,22 @@ function expectReview(n, event, at) {
   saveCache(); emit("data");
   verifyExpected(cur.n);
 }
-/* Reads the PR again until GitHub shows the review, and one last time after the two minutes, when GitHub decides either way. */
+/* Asks GitHub whether it shows the review yet, with one small read each time. The PR is read in full only once it does,
+   and one last time after the two minutes, when GitHub decides either way. */
 async function verifyExpected(n) {
   const k = String(n), x = App.expect[k];
-  for (const wait of [0, 3000, 8000, 20000, 45000, 50000]) {
-    if (wait) await sleep(wait);
+  for (const wait of [2000, 4000, 8000, 20000, 45000, 50000]) {
+    await sleep(wait);
     if (App.expect[k] !== x || x.confirmed) return;
-    await refreshOne(n);
+    if (ghQuiet()) continue;
+    let shows = Date.now() - x.t > EXPECT_MS;
+    if (!shows) {
+      try {
+        const last = asList(await prRead("get_reviews", n, { perPage: 100 }), "reviews").filter(r => isMe(loginOf(r.user)) && r.state !== "PENDING" && r.state !== "DISMISSED").map(r => String(r.submitted_at)).sort().pop();
+        shows = !!last && last !== (x.was && x.was.at);
+      } catch (e) { continue; }
+    }
+    if (shows) await refreshOne(n);
   }
 }
 

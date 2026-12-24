@@ -189,7 +189,7 @@ function replyPanel(st, r, draft) {
       /* The queue reads the stored decisions, so it is told now and not when the save comes back: the card moves at once. */
       App.store.decisions[rec.n] = JSON.parse(JSON.stringify(d)); emit("store:decisions");
       try { await Dec.saveNow(rec.n); } catch (e) { toast("Posted, but the page couldn't record it: " + errOf(e).message); }
-      refreshOne(rec.n);
+      setTimeout(() => refreshOne(rec.n), 2000);   // the card has already moved; GitHub is read again a little later, not in the same burst
     } });
   };
   const sendB = btn("btn primary", "Send reply", () => ask(false)), resB = conv || !r.threadId ? null : btn("btn", "Send and resolve", () => ask(true));

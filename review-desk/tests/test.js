@@ -101,7 +101,7 @@ const ok = (name, cond, extra) => out.push((cond ? 'PASS ' : 'FAIL ') + name + (
   await p.screenshot({ path: 'reply-1280.png', fullPage: true });
   await p.locator('button:has-text("Send and resolve")').click();
   ok('reply preview', (await p.locator('.dlg').innerText()).includes('Reply in the thread on services/void/window.py:44'));
-  await p.locator('.dlg button:has-text("Post and resolve")').click(); await p.waitForTimeout(800);
+  await p.locator('.dlg button:has-text("Post and resolve")').click(); await p.waitForSelector('#modal', { state: 'hidden', timeout: 6000 });   // the reply and the resolve are a second apart
   const rep = await calls(p, 'add_reply_to_pull_request_comment'), res = await calls(p, 'pull_request_review_write', 'resolve_thread');
   ok('reply posted to thread root + resolved', rep.length === 1 && rep[0].commentId === 9001 && res.length === 1 && res[0].threadId === 'PRRT_x1', JSON.stringify(rep));
   await p.close();
